@@ -1,0 +1,214 @@
+import { useState } from 'react';
+import StatusBadge from '../StatusBadge';
+import { downloadDataUrl } from '../../utils/helpers';
+
+const PILLAR_META = [
+  { key: 'Awareness Content', num: 'Pillar 01', sub: '27 Core Topics • OTT Summary' },
+  { key: 'Educational Categories', num: 'Pillar 02', sub: '51 Categories • 400 Topics • 2,737 Videos' },
+  { key: 'Infotainment', num: 'Pillar 03', sub: '80 Series • 1,200 Episodes • 60 Hrs' }
+];
+
+export default function PillarsTab({
+  works,
+  activePillarView,
+  onSelectPillar,
+  onUploadHere,
+  onViewWorkFile,
+  onAttachPdf
+}) {
+  const [search, setSearch] = useState('');
+  const q = search.toLowerCase().trim();
+
+  const items = [...works]
+    .reverse()
+    .filter(
+      (w) =>
+        w.pillar === activePillarView &&
+        (!q ||
+          w.title.toLowerCase().includes(q) ||
+          w.topic.toLowerCase().includes(q) ||
+          w.ownerName.toLowerCase().includes(q) ||
+          (w.fileName || '').toLowerCase().includes(q))
+    );
+
+  return (
+    <section id="tab-pillars" className="dash-tab">
+      <div className="pillar-grid" style={{ marginBottom: '22px' }}>
+        {PILLAR_META.map((p) => {
+          const list = works.filter((w) => w.pillar === p.key);
+          const approved = list.filter((w) => w.status === 'Approved').length;
+          const pending = list.filter((w) => w.status === 'Pending').length;
+          const isActive = activePillarView === p.key;
+
+          return (
+            <div
+              key={p.key}
+              className="pillar-card"
+              onClick={() => onSelectPillar(p.key)}
+              style={{
+                cursor: 'pointer',
+                ...(isActive
+                  ? {
+                      border: '2px solid var(--gold)',
+                      boxShadow: 'var(--shadow-md)',
+                      background: 'linear-gradient(180deg,var(--gold-pale) 0%,var(--white) 48%)'
+                    }
+                  : {})
+              }}
+            >
+              <div className="pillar-body" style={{ padding: '20px 22px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
+                    marginBottom: '6px'
+                  }}
+                >
+                  <span className="pillar-num" style={{ margin: 0 }}>
+                    {p.num}
+                  </span>
+                  {isActive && <span className="badge badge-gold">Selected</span>}
+                </div>
+                <h3 style={{ fontSize: '20px', marginBottom: '6px' }}>{p.key}</h3>
+                <p style={{ fontSize: '12.5px', marginBottom: '14px' }}>{p.sub}</p>
+                <div className="pillar-meta" style={{ paddingTop: '12px' }}>
+                  <span className="badge badge-navy">{list.length} Uploads</span>
+                  <span className="badge badge-success">{approved} Approved</span>
+                  <span className="badge badge-warning">{pending} Pending</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h3 className="card-title">{activePillarView} — Uploaded PDFs &amp; Deliverables</h3>
+            <p style={{ fontSize: '13px', color: 'var(--muted)' }}>
+              Click any of the 3 pillar cards above to switch categories.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              className="search-input"
+              style={{ maxWidth: '220px' }}
+              placeholder="Search in pillar..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => onUploadHere(activePillarView)}>
+              + Upload Here
+            </button>
+          </div>
+        </div>
+
+        <div>
+          {!items.length ? (
+            <div
+              style={{
+                padding: '28px',
+                textAlign: 'center',
+                background: '#F8FAFC',
+                border: '1px dashed var(--border)',
+                borderRadius: '10px',
+                color: 'var(--muted)'
+              }}
+            >
+              No uploads found in <strong>{activePillarView}</strong> yet.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {items.map((w) => (
+                <div
+                  key={w.id}
+                  style={{
+                    background: 'var(--white)',
+                    border: '1px solid var(--border)',
+                    borderLeft: '4px solid var(--gold)',
+                    borderRadius: '10px',
+                    padding: '16px 18px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '16px',
+                    flexWrap: 'wrap',
+                    boxShadow: 'var(--shadow-sm)'
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: '240px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                        marginBottom: '4px'
+                      }}
+                    >
+                      <strong style={{ fontSize: '15.5px', color: 'var(--navy)' }}>{w.title}</strong>
+                      <StatusBadge status={w.status} />
+                    </div>
+                    <div style={{ fontSize: '12.5px', color: 'var(--muted)', marginBottom: '6px' }}>
+                      Topic: <strong>{w.topic}</strong> &bull; Uploaded by <strong>{w.ownerName}</strong> &bull;{' '}
+                      {w.date}
+                    </div>
+                    {w.notes && (
+                      <div style={{ fontSize: '13px', color: 'var(--slate)', marginBottom: '6px' }}>{w.notes}</div>
+                    )}
+                    {w.feedback && (
+                      <div
+                        style={{
+                          fontSize: '12px',
+                          color: 'var(--navy)',
+                          background: 'var(--gold-pale)',
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          display: 'inline-block'
+                        }}
+                      >
+                        <strong>Admin Note:</strong> {w.feedback}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {w.fileName && (
+                      <button
+                        type="button"
+                        className="btn btn-navy btn-sm"
+                        onClick={() => (w.fileData ? onViewWorkFile(w) : onAttachPdf(w))}
+                        title={w.fileData ? 'Open PDF Preview' : 'Attach & Open PDF'}
+                      >
+                        <span>
+                          {w.fileData ? 'View PDF' : 'Attach & View PDF'} ({w.fileName})
+                        </span>
+                      </button>
+                    )}
+                    {w.fileData && (
+                      <button
+                        type="button"
+                        className="btn btn-outline-dark btn-sm"
+                        onClick={() => downloadDataUrl(w.fileData, w.fileName || 'deliverable')}
+                      >
+                        Download
+                      </button>
+                    )}
+                    {w.link && (
+                      <a href={w.link} target="_blank" rel="noreferrer" className="btn btn-outline-dark btn-sm">
+                        Open Link
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

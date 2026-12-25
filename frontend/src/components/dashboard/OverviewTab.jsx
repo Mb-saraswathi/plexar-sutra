@@ -1,0 +1,184 @@
+import StatusBadge from '../StatusBadge';
+
+export default function OverviewTab({
+  works,
+  coreMembers,
+  onOpenWorkHistory,
+  onOpenPillarUploads,
+  onSwitchTab,
+  onViewWorkFile
+}) {
+  const approved = works.filter((w) => w.status === 'Approved').length;
+  const pending = works.filter((w) => w.status === 'Pending').length;
+  const recent = [...works].reverse().slice(0, 5);
+  const pillars = ['Awareness Content', 'Educational Categories', 'Infotainment'];
+  const total = Math.max(works.length, 1);
+
+  return (
+    <section id="tab-overview" className="dash-tab">
+      <div className="kpi-grid">
+        <div
+          className="kpi-card"
+          onClick={() => onOpenWorkHistory('all')}
+          style={{ cursor: 'pointer' }}
+          title="Click to view all uploaded works & PDFs"
+        >
+          <div className="kpi-label">Total Work Uploads</div>
+          <div className="kpi-value">{works.length}</div>
+          <div className="kpi-sub">Click to view all uploads &rarr;</div>
+        </div>
+        <div
+          className="kpi-card"
+          onClick={() => onOpenWorkHistory('Approved')}
+          style={{ cursor: 'pointer' }}
+          title="Click to view approved works"
+        >
+          <div className="kpi-label">Approved</div>
+          <div className="kpi-value" style={{ color: 'var(--success)' }}>
+            {approved}
+          </div>
+          <div className="kpi-sub">Reviewed by Team Leader</div>
+        </div>
+        <div
+          className="kpi-card"
+          onClick={() => onOpenWorkHistory('Pending')}
+          style={{ cursor: 'pointer' }}
+          title="Click to view pending works"
+        >
+          <div className="kpi-label">Pending Review</div>
+          <div className="kpi-value" style={{ color: 'var(--warning)' }}>
+            {pending}
+          </div>
+          <div className="kpi-sub">Awaiting admin approval</div>
+        </div>
+        <div
+          className="kpi-card"
+          onClick={() => onSwitchTab('team')}
+          style={{ cursor: 'pointer' }}
+          title="Click to view team members"
+        >
+          <div className="kpi-label">Team Members</div>
+          <div className="kpi-value">{coreMembers.length}</div>
+          <div className="kpi-sub">Active profiles</div>
+        </div>
+      </div>
+
+      <div className="grid-2">
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">Recent Work Uploads</h3>
+            <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => onSwitchTab('worklog')}>
+              View All
+            </button>
+          </div>
+          <div>
+            {recent.length ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Work</th>
+                      <th>By</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recent.map((w) => (
+                      <tr key={w.id}>
+                        <td>
+                          <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{w.title}</div>
+                          <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                            {w.pillar} &bull; {w.date}
+                          </div>
+                          {w.fileName && (
+                            <div
+                              style={{
+                                marginTop: '4px',
+                                display: 'flex',
+                                gap: '6px',
+                                alignItems: 'center',
+                                flexWrap: 'wrap'
+                              }}
+                            >
+                              <span className="badge badge-navy" style={{ fontSize: '11px' }}>
+                                &#128206; {w.fileName}
+                              </span>
+                              {w.fileData && (
+                                <button
+                                  type="button"
+                                  className="btn btn-navy btn-sm"
+                                  style={{ padding: '2px 8px', fontSize: '10.5px' }}
+                                  onClick={() => onViewWorkFile(w)}
+                                >
+                                  View PDF
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td>{w.ownerName}</td>
+                        <td>
+                          <StatusBadge status={w.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p style={{ color: 'var(--muted)', fontSize: '14px' }}>No work uploaded yet.</p>
+            )}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">Progress by Pillar</h3>
+          </div>
+          <div>
+            {pillars.map((p) => {
+              const count = works.filter((w) => w.pillar === p).length;
+              const pct = Math.round((count / total) * 100);
+              return (
+                <div
+                  key={p}
+                  className="progress-row"
+                  onClick={() => onOpenPillarUploads(p)}
+                  style={{ cursor: 'pointer' }}
+                  title={`Click to view ${p} uploads & PDFs`}
+                >
+                  <div className="progress-meta">
+                    <span>{p}</span>
+                    <span>
+                      {count} uploads ({pct}%) &rarr;
+                    </span>
+                  </div>
+                  <div className="progress-track">
+                    <div className="progress-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '18px 0' }} />
+          <div className="card-header" style={{ marginBottom: '10px' }}>
+            <h3 className="card-title" style={{ fontSize: '16px' }}>
+              Team Leader
+            </h3>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div className="avatar" style={{ width: '44px', height: '44px', fontSize: '17px', margin: 0 }}>
+              SR
+            </div>
+            <div>
+              <div style={{ fontWeight: 700, color: 'var(--navy)' }}>Sai Rahul</div>
+              <div style={{ fontSize: '12.5px', color: 'var(--muted)' }}>
+                Team Leader &bull; Reviews &amp; approves all submissions
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

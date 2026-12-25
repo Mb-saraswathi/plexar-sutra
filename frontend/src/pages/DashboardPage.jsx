@@ -1,0 +1,633 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  announcementsAPI,
+  profilesAPI,
+  tasksAPI,
+  worksAPI
+} from '../services/api';
+import { CORE_TEAM_IDS, DEFAULT_TEAM_SEED } from '../data/contentData';
+import { getSeenTaskIds, markTasksAsSeen } from '../utils/helpers';
+import UserAvatar from '../components/UserAvatar';
+import FilePreviewModal from '../components/FilePreviewModal';
+import TopicDeliverablesModal from '../components/TopicDeliverablesModal';
+import OverviewTab from '../components/dashboard/OverviewTab';
+import UploadWorkTab from '../components/dashboard/UploadWorkTab';
+import WorkHistoryTab from '../components/dashboard/WorkHistoryTab';
+import PillarsTab from '../components/dashboard/PillarsTab';
+import TasksTab from '../components/dashboard/TasksTab';
+import TeamMembersTab from '../components/dashboard/TeamMembersTab';
+import ContentLibraryTab from '../components/dashboard/ContentLibraryTab';
+import ProfileTab from '../components/dashboard/ProfileTab';
+import AdminPortalTab from '../components/dashboard/AdminPortalTab';
+
+const VALID_TABS = [
+  'overview',
+  'upload',
+  'worklog',
+  'pillars',
+  'tasks',
+  'team',
+  'catalog',
+  'profile',
+  'admin'
+];
+
+export default function DashboardPage({
+  currentUser,
+  onUpdateCurrentUser,
+  onLogout,
+  showToast
+}) {
+  const { tab: routeTab } = useParams();
+  const navigate = useNavigate();
+
+  const isAdmin = currentUser?.role === 'Admin';
+  const activeTab =
+    VALID_TABS.includes(routeTab) && (routeTab !== 'admin' || isAdmin)
+      ? routeTab
+      : 'overview';
+
+  const [prevTab, setPrevTab] = useState('overview');
+  const [users, setUsers] = useState(DEFAULT_TEAM_SEED);
+  const [works, setWorks] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [announcement, setAnnouncement] = useState(null);
+  const [avatarVersion, setAvatarVersion] = useState(0);
+
+  // Filters & navigation context
+  const [workSearch, setWorkSearch] = useState('');
+  const [workFilterStatus, setWorkFilterStatus] = useState('all');
+  const [activePillarView, setActivePillarView] = useState('Infotainment');
+  const [uploadPrefill, setUploadPrefill] = useState(null);
+
+  // Modals
+  const [previewWork, setPreviewWork] = useState(null);
+  const [topicModalContext, setTopicModalContext] = useState(null);
+
+  const syncData = useCallback(async () => {
+    if (!currentUser) return;
+    try {
+      const [pRes, wRes, tRes, aRes] = await Promise.all([
+        profilesAPI.getAll(),
+        worksAPI.getAll(),
+        tasksAPI.getAll(),
+        announcementsAPI.getLatest()
+      ]);
+
+      if (pRes.profiles?.length) {
+        setUsers(pRes.profiles);
+        const refreshed = pRes.profiles.find((u) => u.id === currentUser.id);
+        if (refreshed) onUpdateCurrentUser(refreshed);
+      }
+      if (wRes.works) setWorks(wRes.works);
+      if (tRes.tasks) setTasks(tRes.tasks);
+      if (aRes.announcement) setAnnouncement(aRes.announcement);
+    } catch (err) {
+      console.warn('Sync warning:', err.message);
+    }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    syncData();
+    const timer = setInterval(syncData, 10000);
+    const handleFocus = () => syncData();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncData();
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [syncData]);
+
+  useEffect(() => {
+    if (activeTab === 'tasks' && currentUser) {
+      const myTasks = tasks.filter(
+        (t) => t.assigneeId === currentUser.id || currentUser.role === 'Admin'
+      );
+      markTasksAsSeen(
+        currentUser.id,
+        myTasks.map((t) => t.id)
+      );
+    }
+  }, [activeTab, tasks, currentUser]);
+
+  const switchDashTab = (nextTab) => {
+    if (nextTab !== activeTab) {
+      setPrevTab(activeTab);
+    }
+    navigate(`/dashboard/${nextTab}`);
+  };
+
+  const coreMembers = users
+    .filter((u) => CORE_TEAM_IDS.includes(u.id))
+    .sort((a, b) => CORE_TEAM_IDS.indexOf(a.id) - CORE_TEAM_IDS.indexOf(b.id));
+
+  const myTasks = tasks.filter(
+    (t) => t.assigneeId === currentUser.id || currentUser.role === 'Admin'
+  );
+  const seenIds = getSeenTaskIds(currentUser.id);
+  const unseenTaskCount = myTasks.filter((t) => !seenIds.includes(t.id)).length;
+  const pendingCount = works.filter((w) => w.status === 'Pending').length;
+
+  const titles = {
+    overview: ['Dashboard Overview', `Welcome back, ${currentUser.name}`],
+    upload: ['Upload Work', 'Submit completed deliverables for Team Leader review'],
+    worklog: ['Work History', 'All team uploads and approval status'],
+    pillars: ['3 Content Pillars', 'Awareness Content, Educational Categories & Infotainment'],
+    tasks: [
+      isAdmin ? 'Assigned Tasks' : 'My Tasks',
+      isAdmin ? 'All tasks assigned across the team' : 'Tasks assigned by Team Leader (Sai Rahul)'
+    ],
+    team: ['Team Members', 'Core leadership & active profiles'],
+    catalog: ['Content Library', 'Searchable catalog of all 3 PDF blueprints'],
+    profile: ['My Profile', 'Manage your name and workspace bio'],
+    admin: ['Admin Portal — Sai Rahul', 'Approve uploads, assign tasks, and export reports']
+  };
+  const [topbarTitle, topbarSub] = titles[activeTab] || ['Dashboard', ''];
+
+  // Actions
+  const handleUploadWork = async (payload) => {
+    try {
+      const res = await worksAPI.create(payload);
+      setWorks((prev) => [...prev, res.work]);
+      switchDashTab('worklog');
+      showToast('Work uploaded and shared with everyone!');
+    } catch (err) {
+      showToast(err.message);
+      throw err;
+    }
+  };
+
+  const handleUpdateWorkStatus = async (id, status, feedback) => {
+    try {
+      const payload = feedback !== undefined ? { status, feedback } : { status };
+      const res = await worksAPI.update(id, payload);
+      setWorks((prev) => prev.map((w) => (w.id === id ? res.work : w)));
+      if (previewWork?.id === id) setPreviewWork(null);
+      showToast(`Submission marked as ${status}.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleReviewPrompt = (w) => {
+    const note = window.prompt(`Optional feedback for ${w.ownerName} (${w.status}):`, w.feedback || '');
+    if (note === null) return;
+    handleUpdateWorkStatus(w.id, w.status, note.trim());
+  };
+
+  const handleDeleteWork = async (id) => {
+    if (!window.confirm('Remove this work upload?')) return;
+    try {
+      await worksAPI.remove(id);
+      setWorks((prev) => prev.filter((w) => w.id !== id));
+      showToast('Upload removed.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleAttachPdf = (w) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf,image/*,.txt';
+    input.onchange = (ev) => {
+      const fileObj = ev.target.files?.[0];
+      if (!fileObj) return;
+      if (fileObj.size > 4 * 1024 * 1024) {
+        showToast('File is larger than 4 MB. Please use an External Link for large files.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await worksAPI.update(w.id, {
+            fileName: fileObj.name,
+            fileData: reader.result
+          });
+          setWorks((prev) => prev.map((item) => (item.id === w.id ? res.work : item)));
+          setPreviewWork(res.work);
+          showToast('PDF attached and synced to cloud!');
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+      reader.readAsDataURL(fileObj);
+    };
+    input.click();
+  };
+
+  const handleUpdateTaskStatus = async (id, status) => {
+    try {
+      const res = await tasksAPI.updateStatus(id, status);
+      setTasks((prev) => prev.map((t) => (t.id === id ? res.task : t)));
+      showToast(`Task status updated to ${status}!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleAssignTask = async (payload) => {
+    try {
+      const res = await tasksAPI.create(payload);
+      setTasks((prev) => [...prev, res.task]);
+      showToast(`Task assigned to ${res.task.assigneeName}!`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handlePostAnnouncement = async (text) => {
+    try {
+      const res = await announcementsAPI.create(text);
+      setAnnouncement(res.announcement);
+      showToast('Announcement broadcasted to the team!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleProfileUpdate = async (id, payload) => {
+    try {
+      const res = await profilesAPI.update(id, payload);
+      onUpdateCurrentUser(res.user);
+      setUsers((prev) => prev.map((u) => (u.id === id ? res.user : u)));
+      showToast('Profile updated!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleOpenTopic = (pillarKey, item) => {
+    const pillarNames = {
+      awareness: 'Awareness Content',
+      education: 'Educational Categories',
+      infotainment: 'Infotainment'
+    };
+    const pillarName = pillarNames[pillarKey] || 'Content';
+    const norm = (s) => String(s || '').toLowerCase().trim();
+    const matching = [...works].reverse().filter((w) => norm(w.topic) === norm(item.title));
+
+    if (matching.length === 1 && matching[0].fileData) {
+      setPreviewWork(matching[0]);
+      return;
+    }
+
+    setTopicModalContext({
+      pillarName,
+      title: item.title,
+      meta: `${item.num} • ${item.meta}`
+    });
+  };
+
+  return (
+    <div id="dashboard-view">
+      <div className="app-shell">
+        <aside className="sidebar">
+          <div
+            className="sidebar-brand"
+            onClick={() => navigate('/')}
+            style={{ cursor: 'pointer' }}
+            title="Go to Landing Page"
+          >
+            <div className="brand-mark" style={{ width: '36px', height: '36px', fontSize: '16px' }}>
+              PS
+            </div>
+            <div>
+              <div className="brand-name" style={{ fontSize: '18px' }}>
+                PLEXAR SUTRA
+              </div>
+              <span className="brand-sub">Team Workspace</span>
+            </div>
+          </div>
+
+          <nav className="sidebar-nav">
+            <div className="nav-section-label">Workspace</div>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'overview' ? 'active' : ''}`}
+              onClick={() => switchDashTab('overview')}
+            >
+              <span>Overview</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'upload' ? 'active' : ''}`}
+              onClick={() => switchDashTab('upload')}
+            >
+              <span>Upload Work</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'worklog' ? 'active' : ''}`}
+              onClick={() => switchDashTab('worklog')}
+            >
+              <span>Work History</span>
+              <span className="pill">{works.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'pillars' ? 'active' : ''}`}
+              onClick={() => switchDashTab('pillars')}
+            >
+              <span>Pillars</span>
+              <span className="pill">{works.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'tasks' ? 'active' : ''}`}
+              onClick={() => switchDashTab('tasks')}
+            >
+              <span>{isAdmin ? 'Assigned Tasks' : 'My Tasks'}</span>
+              {unseenTaskCount > 0 && <span className="pill">{unseenTaskCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'team' ? 'active' : ''}`}
+              onClick={() => switchDashTab('team')}
+            >
+              <span>Team Members</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'catalog' ? 'active' : ''}`}
+              onClick={() => switchDashTab('catalog')}
+            >
+              <span>Content Library</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'profile' ? 'active' : ''}`}
+              onClick={() => switchDashTab('profile')}
+            >
+              <span>My Profile</span>
+            </button>
+
+            {isAdmin && (
+              <div>
+                <div className="nav-section-label">Team Leader</div>
+                <button
+                  type="button"
+                  className={`side-link ${activeTab === 'admin' ? 'active' : ''}`}
+                  onClick={() => switchDashTab('admin')}
+                >
+                  <span>Admin Portal</span>
+                  <span className="pill">{pendingCount}</span>
+                </button>
+              </div>
+            )}
+          </nav>
+
+          <div className="sidebar-footer">
+            <div className="user-chip">
+              <div className="user-chip-avatar" style={{ overflow: 'hidden' }}>
+                <UserAvatar user={currentUser} avatarVersion={avatarVersion} />
+              </div>
+              <div className="user-chip-info">
+                <div className="user-chip-name">{currentUser.name}</div>
+                <div className="user-chip-role">
+                  {isAdmin ? 'Team Leader (Admin)' : 'Team Member'}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ flex: 1 }}
+                onClick={() => navigate('/')}
+              >
+                Home
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ flex: 1 }}
+                onClick={onLogout}
+              >
+                Log Out
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <main className="app-main">
+          <div className="topbar">
+            <div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '2px',
+                  fontSize: '12px',
+                  color: 'var(--muted)'
+                }}
+              >
+                {activeTab !== 'overview' && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark btn-sm"
+                    style={{ padding: '2px 8px', fontSize: '11px' }}
+                    onClick={() => switchDashTab('overview')}
+                  >
+                    &larr; Overview
+                  </button>
+                )}
+                <span>
+                  <a
+                    href="#top"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate('/');
+                    }}
+                    style={{ color: 'var(--navy)', fontWeight: 600 }}
+                  >
+                    Plexar Sutra
+                  </a>{' '}
+                  &rsaquo; <span>{topbarTitle}</span>
+                </span>
+              </div>
+              <h2>{topbarTitle}</h2>
+              <div className="topbar-sub">{topbarSub}</div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-outline-dark btn-sm"
+                onClick={() => switchDashTab('pillars')}
+              >
+                3 Pillars
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-dark btn-sm"
+                onClick={() => switchDashTab('catalog')}
+              >
+                Content Library
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => switchDashTab('upload')}
+              >
+                + Upload Work
+              </button>
+            </div>
+          </div>
+
+          <div className="app-content">
+            {announcement && announcement.text && (
+              <div className="announcement-bar">
+                <div>
+                  <strong>Announcement:</strong> {announcement.text}{' '}
+                  <span style={{ opacity: 0.75, fontSize: '12px' }}>
+                    — {announcement.by} ({announcement.date})
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'overview' && (
+              <OverviewTab
+                works={works}
+                coreMembers={coreMembers}
+                onOpenWorkHistory={(status) => {
+                  setWorkFilterStatus(status || 'all');
+                  switchDashTab('worklog');
+                }}
+                onOpenPillarUploads={(p) => {
+                  setActivePillarView(p);
+                  switchDashTab('pillars');
+                }}
+                onSwitchTab={switchDashTab}
+                onViewWorkFile={(w) => setPreviewWork(w)}
+              />
+            )}
+
+            {activeTab === 'upload' && (
+              <UploadWorkTab
+                currentUser={currentUser}
+                prefillContext={uploadPrefill}
+                onUploadWork={handleUploadWork}
+                showToast={showToast}
+              />
+            )}
+
+            {activeTab === 'worklog' && (
+              <WorkHistoryTab
+                works={works}
+                currentUser={currentUser}
+                searchQuery={workSearch}
+                statusFilter={workFilterStatus}
+                onSearchChange={setWorkSearch}
+                onStatusFilterChange={setWorkFilterStatus}
+                onClearFilters={() => {
+                  setWorkSearch('');
+                  setWorkFilterStatus('all');
+                }}
+                onBack={() => switchDashTab(prevTab !== activeTab ? prevTab : 'overview')}
+                onViewWorkFile={(w) => setPreviewWork(w)}
+                onUpdateStatusInline={(id, status) => handleUpdateWorkStatus(id, status)}
+                onReviewPrompt={handleReviewPrompt}
+                onDeleteWork={handleDeleteWork}
+              />
+            )}
+
+            {activeTab === 'pillars' && (
+              <PillarsTab
+                works={works}
+                activePillarView={activePillarView}
+                onSelectPillar={setActivePillarView}
+                onUploadHere={(pillar) => {
+                  setUploadPrefill({ pillar, topic: '' });
+                  switchDashTab('upload');
+                }}
+                onViewWorkFile={(w) => setPreviewWork(w)}
+                onAttachPdf={handleAttachPdf}
+              />
+            )}
+
+            {activeTab === 'tasks' && (
+              <TasksTab
+                tasks={tasks}
+                currentUser={currentUser}
+                onUpdateTaskStatus={handleUpdateTaskStatus}
+              />
+            )}
+
+            {activeTab === 'team' && (
+              <TeamMembersTab
+                coreMembers={coreMembers}
+                works={works}
+                avatarVersion={avatarVersion}
+                onFilterWorkByMember={(name) => {
+                  setWorkSearch(name);
+                  setWorkFilterStatus('all');
+                  switchDashTab('worklog');
+                }}
+              />
+            )}
+
+            {activeTab === 'catalog' && (
+              <ContentLibraryTab works={works} onOpenTopic={handleOpenTopic} />
+            )}
+
+            {activeTab === 'profile' && (
+              <ProfileTab
+                currentUser={currentUser}
+                works={works}
+                tasks={tasks}
+                avatarVersion={avatarVersion}
+                onAvatarChange={() => setAvatarVersion((v) => v + 1)}
+                onProfileUpdate={handleProfileUpdate}
+                showToast={showToast}
+              />
+            )}
+
+            {activeTab === 'admin' && isAdmin && (
+              <AdminPortalTab
+                works={works}
+                tasks={tasks}
+                users={users}
+                coreMembers={coreMembers}
+                announcement={announcement}
+                onViewWorkFile={(w) => setPreviewWork(w)}
+                onReviewWork={handleUpdateWorkStatus}
+                onAssignTask={handleAssignTask}
+                onPostAnnouncement={handlePostAnnouncement}
+                showToast={showToast}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+
+      <FilePreviewModal
+        work={previewWork}
+        currentUser={currentUser}
+        onClose={() => setPreviewWork(null)}
+        onReview={handleUpdateWorkStatus}
+      />
+
+      <TopicDeliverablesModal
+        context={topicModalContext}
+        works={works}
+        onClose={() => setTopicModalContext(null)}
+        onOpenFullPreview={(w) => setPreviewWork(w)}
+        onStartWork={(ctx) => {
+          setTopicModalContext(null);
+          setUploadPrefill({ pillar: ctx.pillarName, topic: ctx.title });
+          switchDashTab('upload');
+        }}
+        showToast={showToast}
+      />
+    </div>
+  );
+}

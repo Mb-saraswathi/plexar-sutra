@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react';
+import StatusBadge from './StatusBadge';
+import { dataUrlToBlobUrl, downloadDataUrl } from '../utils/helpers';
+
+export default function FilePreviewModal({ work, currentUser, onClose, onReview }) {
+  const [feedback, setFeedback] = useState('');
+  const [blobUrl, setBlobUrl] = useState(null);
+
+  useEffect(() => {
+    if (!work) return;
+    setFeedback(work.feedback || '');
+
+    if (
+      work.fileData &&
+      (work.fileData.startsWith('data:application/pdf') || work.fileData.startsWith('data:text/'))
+    ) {
+      const url = dataUrlToBlobUrl(work.fileData);
+      setBlobUrl(url);
+      return () => {
+        URL.revokeObjectURL(url);
+      };
+    }
+    setBlobUrl(null);
+    return undefined;
+  }, [work]);
+
+  if (!work) return null;
+
+  const isPdfOrText =
+    work.fileData &&
+    (work.fileData.startsWith('data:application/pdf') || work.fileData.startsWith('data:text/'));
+  const isImage = work.fileData && work.fileData.startsWith('data:image/');
+
+  return (
+    <div
+      id="file-preview-modal"
+      className="modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="modal"
+        style={{ maxWidth: '860px', height: '86vh', display: 'flex', flexDirection: 'column' }}
+      >
+        <div className="modal-header" style={{ borderBottom: '1px solid var(--border)', paddingBottom: '14px' }}>
+          <div>
+            <h3 style={{ fontSize: '20px' }}>{work.fileName || work.title}</h3>
+            <p>
+              Uploaded by {work.ownerName} &bull; {work.date}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            {isPdfOrText && blobUrl && (
+              <button
+                type="button"
+                className="btn btn-outline-dark btn-sm"
+                onClick={() => window.open(blobUrl, '_blank')}
+              >
+                Open Tab
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => downloadDataUrl(work.fileData, work.fileName || 'deliverable')}
+            >
+              Download
+            </button>
+            <button type="button" className="modal-close" onClick={onClose}>
+              &times;
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="modal-body"
+          style={{
+            flex: 1,
+            padding: '16px',
+            overflow: 'auto',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: '#F1F5F9'
+          }}
+        >
+          {isPdfOrText && blobUrl ? (
+            <iframe
+              src={blobUrl}
+              title={work.fileName || work.title}
+              style={{ width: '100%', height: '100%', border: 'none', borderRadius: '8px', background: '#fff' }}
+            />
+          ) : isImage ? (
+            <img
+              src={work.fileData}
+              alt={work.fileName || work.title}
+              style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '8px' }}
+            />
+          ) : (
+            <div style={{ textAlign: 'center', color: 'var(--slate)', padding: '24px' }}>
+              <p style={{ marginBottom: '12px' }}>Preview is not supported in-browser for this file type.</p>
+              <button
+                type="button"
+                className="btn btn-navy btn-sm"
+                onClick={() => downloadDataUrl(work.fileData, work.fileName || 'deliverable')}
+              >
+                Download File
+              </button>
+            </div>
+          )}
+        </div>
+
+        {currentUser?.role === 'Admin' && (
+          <div
+            style={{
+              padding: '14px 20px',
+              borderTop: '1px solid var(--border)',
+              background: 'var(--white)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '220px' }}>
+              <StatusBadge status={work.status} />
+              <input
+                type="text"
+                className="form-control"
+                style={{ padding: '7px 12px', fontSize: '13px' }}
+                placeholder="Add review feedback for team member (optional)..."
+                value={feedback}
+                onChange={(e) => setFeedback(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-success btn-sm"
+                onClick={() => onReview(work.id, 'Approved', feedback)}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => onReview(work.id, 'Revision', feedback)}
+              >
+                Needs Revision
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-dark btn-sm"
+                onClick={() => onReview(work.id, 'Pending', feedback)}
+              >
+                Pending
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
