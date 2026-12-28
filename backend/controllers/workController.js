@@ -3,14 +3,22 @@ const supabase = require('../config/supabase');
 const formatWorkFromDB = (w) => {
   let extLink = w.link || '';
   let fileData = '';
+  let videoUrl = '';
+  let selectedPerson = '';
+  let personPhoto = '';
+  let youtubeChannel = '';
   if (extLink.startsWith('data:')) {
     fileData = extLink;
     extLink = '';
-  } else if (extLink.startsWith('{"url":')) {
+  } else if (extLink.startsWith('{')) {
     try {
       const parsed = JSON.parse(extLink);
       extLink = parsed.url || '';
       fileData = parsed.fileData || '';
+      videoUrl = parsed.videoUrl || '';
+      selectedPerson = parsed.selectedPerson || '';
+      personPhoto = parsed.personPhoto || '';
+      youtubeChannel = parsed.youtubeChannel || '';
     } catch (e) {
       // keep raw link if JSON parse fails
     }
@@ -26,17 +34,39 @@ const formatWorkFromDB = (w) => {
     notes: w.notes || '',
     fileName: w.file_name || '',
     fileData,
+    videoUrl,
     link: extLink,
+    selectedPerson,
+    personPhoto,
+    youtubeChannel,
     status: w.status,
     feedback: w.feedback || ''
   };
 };
 
-const packLinkValue = (rawLink, fileData) => {
+const packLinkValue = (
+  rawLink,
+  fileData,
+  selectedPerson,
+  personPhoto,
+  youtubeChannel,
+  videoUrl
+) => {
   const cleanLink = (rawLink || '').trim();
   const cleanData = fileData || '';
-  if (cleanLink && cleanData) {
-    return JSON.stringify({ url: cleanLink, fileData: cleanData });
+  const cleanVideoUrl = (videoUrl || '').trim();
+  const cleanPerson = (selectedPerson || '').trim();
+  const cleanPhoto = personPhoto || '';
+  const cleanYoutube = (youtubeChannel || '').trim();
+  if (cleanPerson || cleanPhoto || cleanYoutube || cleanVideoUrl || (cleanLink && cleanData)) {
+    return JSON.stringify({
+      url: cleanLink,
+      fileData: cleanData,
+      ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : {}),
+      ...(cleanPerson ? { selectedPerson: cleanPerson } : {}),
+      ...(cleanPhoto ? { personPhoto: cleanPhoto } : {}),
+      ...(cleanYoutube ? { youtubeChannel: cleanYoutube } : {})
+    });
   }
   return cleanData || cleanLink;
 };
@@ -58,9 +88,60 @@ const getWorks = async (req, res, next) => {
   }
 };
 
+const STORAGE_BUCKET = 'deliverables';
+
+const createUploadUrl = async (req, res, next) => {
+  try {
+    const rawName = String(req.body?.fileName || 'video.mp4');
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `videos/${req.user.id}/${Date.now()}-${safeName}`;
+
+    const { error: bucketError } = await supabase.storage.getBucket(STORAGE_BUCKET);
+    if (bucketError) {
+      const { error: createBucketError } = await supabase.storage.createBucket(STORAGE_BUCKET, {
+        public: true
+      });
+      if (createBucketError && !String(createBucketError.message || '').includes('already exists')) {
+        throw new Error(`Storage bucket error: ${createBucketError.message}`);
+      }
+    }
+
+    const { data, error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .createSignedUploadUrl(filePath);
+
+    if (error || !data?.signedUrl) {
+      throw new Error(`Failed to create upload URL: ${error?.message || 'Unknown error'}`);
+    }
+
+    const { data: pub } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+
+    return res.json({
+      signedUrl: data.signedUrl,
+      path: data.path,
+      publicUrl: pub?.publicUrl || ''
+    });
+  } catch (err) {
+    return next(err);
+  }
+};
+
 const createWork = async (req, res, next) => {
   try {
-    const { title, pillar, topic, date, notes, fileName, fileData, link } = req.body;
+    const {
+      title,
+      pillar,
+      topic,
+      date,
+      notes,
+      fileName,
+      fileData,
+      videoUrl,
+      link,
+      selectedPerson,
+      personPhoto,
+      youtubeChannel
+    } = req.body;
 
     const { data: profile } = await supabase
       .from('profiles')
@@ -69,7 +150,14 @@ const createWork = async (req, res, next) => {
       .single();
 
     const ownerName = (profile && profile.name) || req.user.name;
-    const sbLinkValue = packLinkValue(link, fileData);
+    const sbLinkValue = packLinkValue(
+      link,
+      fileData,
+      selectedPerson,
+      personPhoto,
+      youtubeChannel,
+      videoUrl
+    );
 
     const workRow = {
       id: `w-${Date.now()}`,
@@ -79,7 +167,7 @@ const createWork = async (req, res, next) => {
       owner_id: req.user.id,
       owner_name: ownerName,
       date,
-      notes: notes.trim(),
+      notes: (notes || '').trim(),
       file_name: fileName || '',
       link: sbLinkValue,
       status: 'Pending',
@@ -124,6 +212,12 @@ const updateWork = async (req, res, next) => {
 
     const updates = {};
 
+    if (req.body.title !== undefined) updates.title = String(req.body.title).trim();
+    if (req.body.pillar !== undefined) updates.pillar = req.body.pillar;
+    if (req.body.topic !== undefined) updates.topic = req.body.topic;
+    if (req.body.date !== undefined) updates.date = req.body.date;
+    if (req.body.notes !== undefined) updates.notes = String(req.body.notes || '').trim();
+
     if (req.body.status !== undefined || req.body.feedback !== undefined) {
       if (!isAdmin) {
         return res.status(403).json({ error: 'Only Team Leader (Admin) can review or change status.' });
@@ -132,13 +226,35 @@ const updateWork = async (req, res, next) => {
       if (req.body.feedback !== undefined) updates.feedback = req.body.feedback.trim();
     }
 
-    if (req.body.fileName !== undefined || req.body.fileData !== undefined || req.body.link !== undefined) {
+    if (
+      req.body.fileName !== undefined ||
+      req.body.fileData !== undefined ||
+      req.body.videoUrl !== undefined ||
+      req.body.link !== undefined ||
+      req.body.selectedPerson !== undefined ||
+      req.body.personPhoto !== undefined ||
+      req.body.youtubeChannel !== undefined
+    ) {
       const formatted = formatWorkFromDB(existing);
       const nextFileName = req.body.fileName !== undefined ? req.body.fileName : formatted.fileName;
       const nextFileData = req.body.fileData !== undefined ? req.body.fileData : formatted.fileData;
+      const nextVideoUrl = req.body.videoUrl !== undefined ? req.body.videoUrl : formatted.videoUrl;
       const nextLink = req.body.link !== undefined ? req.body.link : formatted.link;
+      const nextSelectedPerson =
+        req.body.selectedPerson !== undefined ? req.body.selectedPerson : formatted.selectedPerson;
+      const nextPersonPhoto =
+        req.body.personPhoto !== undefined ? req.body.personPhoto : formatted.personPhoto;
+      const nextYoutubeChannel =
+        req.body.youtubeChannel !== undefined ? req.body.youtubeChannel : formatted.youtubeChannel;
       updates.file_name = nextFileName;
-      updates.link = packLinkValue(nextLink, nextFileData);
+      updates.link = packLinkValue(
+        nextLink,
+        nextFileData,
+        nextSelectedPerson,
+        nextPersonPhoto,
+        nextYoutubeChannel,
+        nextVideoUrl
+      );
     }
 
     if (Object.keys(updates).length === 0) {
@@ -192,6 +308,7 @@ const deleteWork = async (req, res, next) => {
 
 module.exports = {
   getWorks,
+  createUploadUrl,
   createWork,
   updateWork,
   deleteWork

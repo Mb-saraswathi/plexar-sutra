@@ -162,6 +162,51 @@ export default function AdminPortalTab({
                       <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
                         {w.pillar} &bull; {w.topic}
                       </div>
+                      {(w.selectedPerson || w.personPhoto || w.youtubeChannel) && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            marginTop: '4px',
+                            flexWrap: 'wrap',
+                            fontSize: '12px',
+                            color: 'var(--navy)'
+                          }}
+                        >
+                          {w.personPhoto && (
+                            <img
+                              src={w.personPhoto}
+                              alt={w.selectedPerson || 'Selected person'}
+                              style={{
+                                width: '48px',
+                                height: '48px',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                                padding: '2px',
+                                background: '#fff',
+                                border: '2px solid var(--gold)',
+                                boxShadow: '0 4px 10px rgba(15, 23, 42, 0.15)'
+                              }}
+                            />
+                          )}
+                          {w.selectedPerson && (
+                            <span>
+                              <strong>Person:</strong> {w.selectedPerson}
+                            </span>
+                          )}
+                          {w.youtubeChannel && (
+                            <a
+                              href={w.youtubeChannel}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ color: '#DC2626', fontWeight: 600, textDecoration: 'underline' }}
+                            >
+                              YouTube Channel
+                            </a>
+                          )}
+                        </div>
+                      )}
                       {w.fileName && (
                         <div
                           style={{

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AWARENESS_TOPICS, EDUCATION_CATEGORIES, INFOTAINMENT_TOPICS } from '../../data/contentData';
+import { worksAPI } from '../../services/api';
+import { parseYouTubeUrl } from '../../utils/helpers';
 
 function getTopicsForPillar(pillar) {
   if (pillar === 'Educational Categories') return EDUCATION_CATEGORIES.map((c) => c.title);
@@ -7,18 +9,57 @@ function getTopicsForPillar(pillar) {
   return AWARENESS_TOPICS;
 }
 
+const readFileAsDataUrl = (file) =>
+  new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result || '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+
+const uploadFileToSignedUrl = (signedUrl, file, onProgress) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', signedUrl, true);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && typeof onProgress === 'function') {
+        onProgress(Math.round((evt.loaded / evt.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`Video upload failed (HTTP ${xhr.status}).`));
+    };
+    xhr.onerror = () => reject(new Error('Network error while uploading video.'));
+    xhr.send(file);
+  });
+
 export default function UploadWorkTab({ currentUser, prefillContext, onUploadWork, showToast }) {
   const [title, setTitle] = useState('');
   const [pillar, setPillar] = useState('Awareness Content');
   const [topic, setTopic] = useState(AWARENESS_TOPICS[0]);
+  const [selectedPerson, setSelectedPerson] = useState('');
+  const [youtubeChannel, setYoutubeChannel] = useState('');
+  const [photoObj, setPhotoObj] = useState(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
   const [link, setLink] = useState('');
   const [fileObj, setFileObj] = useState(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const topics = getTopicsForPillar(pillar);
+  const ytFromExternal = parseYouTubeUrl(link);
+  const ytFromChannel = parseYouTubeUrl(youtubeChannel);
+  const activeYouTube = ytFromExternal?.embedUrl
+    ? ytFromExternal
+    : ytFromChannel?.embedUrl
+      ? ytFromChannel
+      : ytFromExternal || ytFromChannel;
 
   useEffect(() => {
     if (prefillContext) {
@@ -28,6 +69,26 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
       setTopic(prefillContext.topic && list.includes(prefillContext.topic) ? prefillContext.topic : list[0]);
     }
   }, [prefillContext]);
+
+  useEffect(() => {
+    if (fileObj && fileObj.type && fileObj.type.startsWith('video/')) {
+      const url = URL.createObjectURL(fileObj);
+      setVideoPreviewUrl(url);
+      return () => URL.revokeObjectURL(url);
+    }
+    setVideoPreviewUrl('');
+    return undefined;
+  }, [fileObj]);
+
+  useEffect(() => {
+    if (photoObj && photoObj.type && photoObj.type.startsWith('image/')) {
+      const url = URL.createObjectURL(photoObj);
+      setPhotoPreviewUrl(url);
+      return () => URL.revokeObjectURL(url);
+    }
+    setPhotoPreviewUrl('');
+    return undefined;
+  }, [photoObj]);
 
   const handlePillarChange = (nextPillar) => {
     setPillar(nextPillar);
@@ -39,47 +100,79 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
     setTitle('');
     setPillar('Awareness Content');
     setTopic(AWARENESS_TOPICS[0]);
+    setSelectedPerson('');
+    setYoutubeChannel('');
+    setPhotoObj(null);
     setDate(new Date().toISOString().slice(0, 10));
     setNotes('');
     setLink('');
     setFileObj(null);
+    setUploadProgress(null);
     setFileInputKey((k) => k + 1);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!selectedPerson.trim()) {
+      showToast('Please enter the selected person for this video.');
+      return;
+    }
+
+    if (photoObj && photoObj.size > 2 * 1024 * 1024) {
+      showToast('Person photo must be smaller than 2 MB.');
+      return;
+    }
+
     setSubmitting(true);
-
-    const submitPayload = async (fileData, fileName) => {
-      try {
-        await onUploadWork({
-          title: title.trim(),
-          pillar,
-          topic,
-          date,
-          notes: notes.trim(),
-          fileName: fileName || '',
-          fileData: fileData || '',
-          link: link.trim()
-        });
-        handleReset();
-      } finally {
-        setSubmitting(false);
+    try {
+      let personPhoto = '';
+      if (photoObj) {
+        personPhoto = await readFileAsDataUrl(photoObj);
       }
-    };
 
-    if (fileObj) {
-      if (fileObj.size > 4 * 1024 * 1024) {
-        showToast('File is larger than 4 MB. Please use an External Link (Google Drive) for large files.');
-        await submitPayload('', fileObj.name);
-        return;
+      let fileData = '';
+      let videoUrl = '';
+      let fileName = '';
+      if (fileObj) {
+        fileName = fileObj.name;
+        try {
+          setUploadProgress(0);
+          const { signedUrl, publicUrl } = await worksAPI.getUploadUrl({
+            fileName: fileObj.name,
+            contentType: fileObj.type || 'video/mp4'
+          });
+          await uploadFileToSignedUrl(signedUrl, fileObj, setUploadProgress);
+          videoUrl = publicUrl;
+        } catch (storageErr) {
+          if (fileObj.size <= 4 * 1024 * 1024) {
+            fileData = await readFileAsDataUrl(fileObj);
+          } else {
+            throw storageErr;
+          }
+        }
       }
-      const reader = new FileReader();
-      reader.onload = () => submitPayload(reader.result, fileObj.name);
-      reader.onerror = () => submitPayload('', fileObj.name);
-      reader.readAsDataURL(fileObj);
-    } else {
-      await submitPayload('', '');
+
+      await onUploadWork({
+        title: title.trim(),
+        pillar,
+        topic,
+        selectedPerson: selectedPerson.trim(),
+        personPhoto,
+        youtubeChannel: youtubeChannel.trim(),
+        date,
+        notes: notes.trim(),
+        fileName,
+        fileData,
+        videoUrl,
+        link: link.trim()
+      });
+      handleReset();
+    } catch (err) {
+      if (err?.message) showToast(err.message);
+    } finally {
+      setUploadProgress(null);
+      setSubmitting(false);
     }
   };
 
@@ -90,7 +183,7 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
           <div>
             <h3 className="card-title">Upload Completed Work</h3>
             <p style={{ fontSize: '13px', color: 'var(--muted)' }}>
-              Log who completed what, attach a file reference or document, and send it to Sai Rahul (Admin) for review.
+              Select the topic, add the selected person&apos;s details, upload their photo &amp; video, and describe the deliverable.
             </p>
           </div>
         </div>
@@ -101,7 +194,7 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
             <input
               type="text"
               className="form-control"
-              placeholder="e.g., Script draft for AI Agents & Automation"
+              placeholder="e.g., Topic video by guest speaker"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
@@ -124,7 +217,7 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
             </div>
             <div className="form-group">
               <label className="form-label">
-                Topic / Category * <span style={{ color: 'var(--muted)', fontWeight: 500 }}>({topics.length} items)</span>
+                Topic * <span style={{ color: 'var(--muted)', fontWeight: 500 }}>({topics.length} items)</span>
               </label>
               <select className="form-control" value={topic} onChange={(e) => setTopic(e.target.value)} required>
                 {topics.map((t, index) => (
@@ -133,6 +226,112 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: '#F8FAFC',
+              border: '1px solid var(--border)',
+              borderRadius: '10px',
+              padding: '16px',
+              marginBottom: '16px'
+            }}
+          >
+            <div
+              style={{
+                fontSize: '12px',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: 'var(--navy)',
+                marginBottom: '12px'
+              }}
+            >
+              Selected Person Details
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">Selected Person *</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Enter full name of the selected person"
+                  value={selectedPerson}
+                  onChange={(e) => setSelectedPerson(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">YouTube Channel Link (optional)</label>
+                <input
+                  type="url"
+                  className="form-control"
+                  placeholder="https://www.youtube.com/@channel"
+                  value={youtubeChannel}
+                  onChange={(e) => setYoutubeChannel(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label className="form-label">Selected Person Photo Upload (JPG, PNG, WebP — max 2 MB)</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                <input
+                  key={`photo-${fileInputKey}`}
+                  type="file"
+                  className="form-control"
+                  style={{ flex: 1, minWidth: '220px' }}
+                  accept="image/*"
+                  onChange={(e) => setPhotoObj(e.target.files?.[0] || null)}
+                />
+                {photoPreviewUrl && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '14px',
+                      padding: '10px 14px',
+                      background: 'var(--white)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '14px',
+                      boxShadow: 'var(--shadow-sm)'
+                    }}
+                  >
+                    <img
+                      src={photoPreviewUrl}
+                      alt={selectedPerson || 'Selected person preview'}
+                      style={{
+                        width: '88px',
+                        height: '88px',
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        padding: '3px',
+                        background: 'var(--white)',
+                        border: '2.5px solid var(--gold)',
+                        boxShadow: '0 6px 16px rgba(15, 23, 42, 0.18)'
+                      }}
+                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--navy)' }}>
+                        {selectedPerson.trim() || 'Selected Person'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-outline-dark btn-sm"
+                        style={{ borderRadius: '999px', padding: '4px 12px', fontSize: '11.5px' }}
+                        onClick={() => {
+                          setPhotoObj(null);
+                          setFileInputKey((k) => k + 1);
+                        }}
+                      >
+                        Remove Photo
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -159,28 +358,32 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
           </div>
 
           <div className="form-group">
-            <label className="form-label">Work Summary / Notes *</label>
+            <label className="form-label">Description About That Video (optional)</label>
             <textarea
               className="form-control"
-              placeholder="Describe what you completed, key deliverables, links, or status updates..."
+              placeholder="Write a description about that video, key message, highlights, or context..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              required
             />
           </div>
 
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Attach File (optional — PDF, DOC, Image, PPT, TXT)</label>
+              <label className="form-label">
+                Video of the Person Upload (MP4, WebM, MOV — Unlimited Duration)
+              </label>
               <input
-                key={fileInputKey}
+                key={`video-${fileInputKey}`}
                 type="file"
                 className="form-control"
+                accept="video/*"
                 onChange={(e) => setFileObj(e.target.files?.[0] || null)}
               />
             </div>
             <div className="form-group">
-              <label className="form-label">External Link (optional — Drive / Vercel / GitHub)</label>
+              <label className="form-label">
+                External Video Link (optional — Drive / YouTube / Vimeo)
+              </label>
               <input
                 type="url"
                 className="form-control"
@@ -190,6 +393,103 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
               />
             </div>
           </div>
+
+          {videoPreviewUrl && (
+            <div className="form-group">
+              <label className="form-label">Video Preview</label>
+              <video
+                src={videoPreviewUrl}
+                controls
+                style={{
+                  width: '100%',
+                  maxHeight: '320px',
+                  borderRadius: '10px',
+                  background: '#000',
+                  border: '1px solid var(--border)'
+                }}
+              />
+            </div>
+          )}
+
+          {activeYouTube && (
+            <div className="form-group">
+              <label className="form-label">
+                {activeYouTube.embedUrl ? 'YouTube Player Preview' : 'YouTube Channel Link'}
+              </label>
+              {activeYouTube.embedUrl ? (
+                <div
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    paddingTop: '56.25%',
+                    borderRadius: '10px',
+                    overflow: 'hidden',
+                    background: '#000',
+                    border: '1px solid var(--border)',
+                    boxShadow: 'var(--shadow-sm)'
+                  }}
+                >
+                  <iframe
+                    src={activeYouTube.embedUrl}
+                    title="YouTube Video Player"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      height: '100%',
+                      border: 'none'
+                    }}
+                  />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                    padding: '14px 16px',
+                    borderRadius: '10px',
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#991B1B' }}>
+                      YouTube Channel Ready
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#7F1D1D', marginTop: '2px' }}>
+                      YouTube @handle links open directly on YouTube. Paste a video, Shorts, playlist, or /channel/UC... link to play inline.
+                    </div>
+                  </div>
+                  <a
+                    href={activeYouTube.originalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-danger btn-sm"
+                  >
+                    Open Channel on YouTube
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+
+          {uploadProgress !== null && (
+            <div className="form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px', color: 'var(--navy)', fontWeight: 600 }}>
+                <span>Uploading video...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${uploadProgress}%` }} />
+              </div>
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
             <button type="submit" className="btn btn-primary" disabled={submitting}>

@@ -1,5 +1,5 @@
 import StatusBadge from '../StatusBadge';
-import { downloadDataUrl } from '../../utils/helpers';
+import { downloadDataUrl, parseYouTubeUrl } from '../../utils/helpers';
 
 export default function WorkHistoryTab({
   works,
@@ -13,6 +13,7 @@ export default function WorkHistoryTab({
   onViewWorkFile,
   onUpdateStatusInline,
   onReviewPrompt,
+  onEditWork,
   onDeleteWork
 }) {
   const q = (searchQuery || '').toLowerCase().trim();
@@ -82,6 +83,52 @@ export default function WorkHistoryTab({
                   <tr key={w.id}>
                     <td>
                       <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{w.title}</div>
+                      {(w.selectedPerson || w.personPhoto || w.youtubeChannel) && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            marginTop: '4px',
+                            marginBottom: '4px',
+                            flexWrap: 'wrap',
+                            fontSize: '12px',
+                            color: 'var(--navy)'
+                          }}
+                        >
+                          {w.personPhoto && (
+                            <img
+                              src={w.personPhoto}
+                              alt={w.selectedPerson || 'Selected person'}
+                              style={{
+                                width: '52px',
+                                height: '52px',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                                padding: '2px',
+                                background: '#fff',
+                                border: '2px solid var(--gold)',
+                                boxShadow: '0 4px 12px rgba(15, 23, 42, 0.16)'
+                              }}
+                            />
+                          )}
+                          {w.selectedPerson && (
+                            <span>
+                              <strong>Selected Person:</strong> {w.selectedPerson}
+                            </span>
+                          )}
+                          {w.youtubeChannel && (
+                            <a
+                              href={w.youtubeChannel}
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ color: '#DC2626', fontWeight: 600, textDecoration: 'underline' }}
+                            >
+                              YouTube Channel
+                            </a>
+                          )}
+                        </div>
+                      )}
                       <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{w.notes}</div>
                       {w.fileName && (
                         <div
@@ -95,7 +142,7 @@ export default function WorkHistoryTab({
                           }}
                         >
                           <span className="badge badge-navy">&#128206; {w.fileName}</span>
-                          {w.fileData && (
+                          {(w.fileData || w.videoUrl) && (
                             <>
                               <button
                                 type="button"
@@ -103,22 +150,36 @@ export default function WorkHistoryTab({
                                 style={{ padding: '2px 9px', fontSize: '11px' }}
                                 onClick={() => onViewWorkFile(w)}
                               >
-                                View PDF
+                                {w.videoUrl || w.fileData.startsWith('data:video/')
+                                  ? 'Watch Video'
+                                  : 'View File'}
                               </button>
-                              <button
-                                type="button"
-                                className="btn btn-outline-dark btn-sm"
-                                style={{ padding: '2px 8px', fontSize: '11px' }}
-                                onClick={() => downloadDataUrl(w.fileData, w.fileName || 'deliverable')}
-                              >
-                                Download
-                              </button>
+                              {w.fileData && (
+                                <button
+                                  type="button"
+                                  className="btn btn-outline-dark btn-sm"
+                                  style={{ padding: '2px 8px', fontSize: '11px' }}
+                                  onClick={() => downloadDataUrl(w.fileData, w.fileName || 'deliverable')}
+                                >
+                                  Download
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
                       )}
                       {w.link && (
-                        <div style={{ fontSize: '11.5px', marginTop: '4px' }}>
+                        <div style={{ fontSize: '11.5px', marginTop: '4px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {parseYouTubeUrl(w.link)?.embedUrl && !w.fileData && (
+                            <button
+                              type="button"
+                              className="btn btn-navy btn-sm"
+                              style={{ padding: '2px 9px', fontSize: '11px' }}
+                              onClick={() => onViewWorkFile(w)}
+                            >
+                              Watch Video
+                            </button>
+                          )}
                           <a
                             href={w.link}
                             target="_blank"
@@ -194,13 +255,23 @@ export default function WorkHistoryTab({
                         </button>
                       )}
                       {w.ownerId === currentUser.id || currentUser.role === 'Admin' ? (
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() => onDeleteWork(w.id)}
-                        >
-                          Delete
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-outline-dark btn-sm"
+                            style={{ marginRight: '4px' }}
+                            onClick={() => onEditWork(w)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => onDeleteWork(w.id)}
+                          >
+                            Delete
+                          </button>
+                        </>
                       ) : (
                         currentUser.role !== 'Admin' && (
                           <span style={{ fontSize: '12px', color: 'var(--muted)' }}>—</span>

@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const supabase = require('../config/supabase');
 const { signToken } = require('../middleware/authMiddleware');
+const { getAvatarMap } = require('./profileController');
 
 const sanitizeUser = (user) => {
   if (!user) return null;
@@ -43,7 +44,8 @@ const login = async (req, res, next) => {
       });
     }
 
-    const safeUser = sanitizeUser(user);
+    const avatarMap = await getAvatarMap();
+    const safeUser = { ...sanitizeUser(user), avatar: avatarMap[user.id] || '' };
     const token = signToken(safeUser);
     return res.json({ token, user: safeUser });
   } catch (err) {
@@ -118,7 +120,8 @@ const getMe = async (req, res, next) => {
       return res.status(404).json({ error: 'User profile not found.' });
     }
 
-    return res.json({ user: sanitizeUser(user) });
+    const avatarMap = await getAvatarMap();
+    return res.json({ user: { ...sanitizeUser(user), avatar: avatarMap[user.id] || '' } });
   } catch (err) {
     return next(err);
   }

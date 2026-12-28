@@ -68,3 +68,58 @@ export function markTasksAsSeen(uid, ids) {
     // ignore storage errors
   }
 }
+
+export function parseYouTubeUrl(rawUrl) {
+  const value = String(rawUrl || '').trim();
+  if (!value) return null;
+
+  let url;
+  try {
+    url = new URL(value.startsWith('http') ? value : `https://${value}`);
+  } catch (e) {
+    return null;
+  }
+
+  const host = url.hostname.replace(/^www\./, '').toLowerCase();
+  const isYouTube =
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtu.be' ||
+    host === 'youtube-nocookie.com';
+
+  if (!isYouTube) return null;
+
+  const parts = url.pathname.split('/').filter(Boolean);
+  let videoId = '';
+  let listId = url.searchParams.get('list') || '';
+
+  if (host === 'youtu.be' && parts[0]) {
+    videoId = parts[0];
+  } else if (url.searchParams.get('v')) {
+    videoId = url.searchParams.get('v');
+  } else if (['embed', 'shorts', 'live', 'v'].includes(parts[0]) && parts[1]) {
+    videoId = parts[1];
+  }
+
+  // Convert UC... channel ID to UU... uploads playlist so channel uploads play in embed
+  if (!videoId && !listId && parts[0] === 'channel' && parts[1]?.startsWith('UC')) {
+    listId = `UU${parts[1].slice(2)}`;
+  }
+
+  let embedUrl = '';
+  if (videoId) {
+    const safeId = encodeURIComponent(videoId);
+    embedUrl = listId
+      ? `https://www.youtube-nocookie.com/embed/${safeId}?list=${encodeURIComponent(listId)}&rel=0`
+      : `https://www.youtube-nocookie.com/embed/${safeId}?rel=0`;
+  } else if (listId) {
+    embedUrl = `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(listId)}&rel=0`;
+  }
+
+  return {
+    isYouTube: true,
+    embedUrl,
+    originalUrl: url.toString(),
+    isChannelHandle: !embedUrl
+  };
+}

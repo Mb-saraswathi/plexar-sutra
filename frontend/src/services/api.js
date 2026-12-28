@@ -36,11 +36,13 @@ export const authAPI = {
 
 export const profilesAPI = {
   getAll: () => api.get('/profiles').then((r) => r.data),
-  update: (id, payload) => api.patch(`/profiles/${id}`, payload).then((r) => r.data)
+  update: (id, payload) => api.patch(`/profiles/${id}`, payload).then((r) => r.data),
+  remove: (id) => api.delete(`/profiles/${id}`).then((r) => r.data)
 };
 
 export const worksAPI = {
   getAll: () => api.get('/works').then((r) => r.data),
+  getUploadUrl: (payload) => api.post('/works/upload-url', payload).then((r) => r.data),
   create: (payload) => api.post('/works', payload).then((r) => r.data),
   update: (id, payload) => api.patch(`/works/${id}`, payload).then((r) => r.data),
   remove: (id) => api.delete(`/works/${id}`).then((r) => r.data)

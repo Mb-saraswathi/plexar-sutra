@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import StatusBadge from '../StatusBadge';
-import { downloadDataUrl } from '../../utils/helpers';
+import { downloadDataUrl, parseYouTubeUrl } from '../../utils/helpers';
 
 const PILLAR_META = [
   { key: 'Awareness Content', num: 'Pillar 01', sub: '27 Core Topics • OTT Summary' },
@@ -10,11 +10,14 @@ const PILLAR_META = [
 
 export default function PillarsTab({
   works,
+  currentUser,
   activePillarView,
   onSelectPillar,
   onUploadHere,
   onViewWorkFile,
-  onAttachPdf
+  onAttachPdf,
+  onEditWork,
+  onDeleteWork
 }) {
   const [search, setSearch] = useState('');
   const q = search.toLowerCase().trim();
@@ -153,9 +156,53 @@ export default function PillarsTab({
                       <strong style={{ fontSize: '15.5px', color: 'var(--navy)' }}>{w.title}</strong>
                       <StatusBadge status={w.status} />
                     </div>
-                    <div style={{ fontSize: '12.5px', color: 'var(--muted)', marginBottom: '6px' }}>
-                      Topic: <strong>{w.topic}</strong> &bull; Uploaded by <strong>{w.ownerName}</strong> &bull;{' '}
-                      {w.date}
+                    <div
+                      style={{
+                        fontSize: '12.5px',
+                        color: 'var(--muted)',
+                        marginBottom: '6px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      {w.personPhoto && (
+                        <img
+                          src={w.personPhoto}
+                          alt={w.selectedPerson || 'Selected person'}
+                          style={{
+                            width: '54px',
+                            height: '54px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            padding: '2px',
+                            background: '#fff',
+                            border: '2px solid var(--gold)',
+                            boxShadow: '0 4px 12px rgba(15, 23, 42, 0.16)'
+                          }}
+                        />
+                      )}
+                      <span>
+                        Topic: <strong>{w.topic}</strong>
+                        {w.selectedPerson && (
+                          <>
+                            {' '}
+                            &bull; Person: <strong>{w.selectedPerson}</strong>
+                          </>
+                        )}{' '}
+                        &bull; Uploaded by <strong>{w.ownerName}</strong> &bull; {w.date}
+                      </span>
+                      {w.youtubeChannel && (
+                        <a
+                          href={w.youtubeChannel}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: '#DC2626', fontWeight: 600, textDecoration: 'underline' }}
+                        >
+                          YouTube Channel
+                        </a>
+                      )}
                     </div>
                     {w.notes && (
                       <div style={{ fontSize: '13px', color: 'var(--slate)', marginBottom: '6px' }}>{w.notes}</div>
@@ -180,11 +227,16 @@ export default function PillarsTab({
                       <button
                         type="button"
                         className="btn btn-navy btn-sm"
-                        onClick={() => (w.fileData ? onViewWorkFile(w) : onAttachPdf(w))}
-                        title={w.fileData ? 'Open PDF Preview' : 'Attach & Open PDF'}
+                        onClick={() => (w.fileData || w.videoUrl ? onViewWorkFile(w) : onAttachPdf(w))}
+                        title={w.fileData || w.videoUrl ? 'Open Preview' : 'Attach & Open File'}
                       >
                         <span>
-                          {w.fileData ? 'View PDF' : 'Attach & View PDF'} ({w.fileName})
+                          {w.videoUrl || w.fileData?.startsWith('data:video/')
+                            ? 'Watch Video'
+                            : w.fileData
+                              ? 'View File'
+                              : 'Attach & View'}{' '}
+                          ({w.fileName})
                         </span>
                       </button>
                     )}
@@ -198,9 +250,38 @@ export default function PillarsTab({
                       </button>
                     )}
                     {w.link && (
-                      <a href={w.link} target="_blank" rel="noreferrer" className="btn btn-outline-dark btn-sm">
-                        Open Link
-                      </a>
+                      <>
+                        {parseYouTubeUrl(w.link)?.embedUrl && !w.fileData && (
+                          <button
+                            type="button"
+                            className="btn btn-navy btn-sm"
+                            onClick={() => onViewWorkFile(w)}
+                          >
+                            Watch Video
+                          </button>
+                        )}
+                        <a href={w.link} target="_blank" rel="noreferrer" className="btn btn-outline-dark btn-sm">
+                          Open Link
+                        </a>
+                      </>
+                    )}
+                    {(w.ownerId === currentUser?.id || currentUser?.role === 'Admin') && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-outline-dark btn-sm"
+                          onClick={() => onEditWork(w)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => onDeleteWork(w.id)}
+                        >
+                          Remove
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

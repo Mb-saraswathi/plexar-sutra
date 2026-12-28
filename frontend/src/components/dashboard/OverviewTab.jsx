@@ -1,4 +1,11 @@
 import StatusBadge from '../StatusBadge';
+import { AWARENESS_TOPICS, EDUCATION_CATEGORIES, INFOTAINMENT_TOPICS } from '../../data/contentData';
+
+const PILLAR_TARGETS = [
+  { key: 'Awareness Content', total: AWARENESS_TOPICS.length },
+  { key: 'Educational Categories', total: EDUCATION_CATEGORIES.length },
+  { key: 'Infotainment', total: INFOTAINMENT_TOPICS.length }
+];
 
 export default function OverviewTab({
   works,
@@ -11,8 +18,6 @@ export default function OverviewTab({
   const approved = works.filter((w) => w.status === 'Approved').length;
   const pending = works.filter((w) => w.status === 'Pending').length;
   const recent = [...works].reverse().slice(0, 5);
-  const pillars = ['Awareness Content', 'Educational Categories', 'Infotainment'];
-  const total = Math.max(works.length, 1);
 
   return (
     <section id="tab-overview" className="dash-tab">
@@ -103,14 +108,16 @@ export default function OverviewTab({
                               <span className="badge badge-navy" style={{ fontSize: '11px' }}>
                                 &#128206; {w.fileName}
                               </span>
-                              {w.fileData && (
+                              {(w.fileData || w.videoUrl) && (
                                 <button
                                   type="button"
                                   className="btn btn-navy btn-sm"
                                   style={{ padding: '2px 8px', fontSize: '10.5px' }}
                                   onClick={() => onViewWorkFile(w)}
                                 >
-                                  View PDF
+                                  {w.videoUrl || w.fileData?.startsWith('data:video/')
+                                    ? 'Watch Video'
+                                    : 'View File'}
                                 </button>
                               )}
                             </div>
@@ -136,25 +143,32 @@ export default function OverviewTab({
             <h3 className="card-title">Progress by Pillar</h3>
           </div>
           <div>
-            {pillars.map((p) => {
-              const count = works.filter((w) => w.pillar === p).length;
-              const pct = Math.round((count / total) * 100);
+            {PILLAR_TARGETS.map(({ key: p, total: target }) => {
+              const pillarWorks = works.filter((w) => w.pillar === p);
+              const uploadCount = pillarWorks.length;
+              const coveredTopics = new Set(
+                pillarWorks.map((w) => String(w.topic || '').trim()).filter(Boolean)
+              ).size;
+              const rawPct = target > 0 ? Math.min(100, (coveredTopics / target) * 100) : 0;
+              const pctLabel =
+                rawPct === 0 ? '0%' : Number.isInteger(rawPct) ? `${rawPct}%` : `${rawPct.toFixed(1)}%`;
+              const uploadLabel = uploadCount === 1 ? '1 upload' : `${uploadCount} uploads`;
               return (
                 <div
                   key={p}
                   className="progress-row"
                   onClick={() => onOpenPillarUploads(p)}
                   style={{ cursor: 'pointer' }}
-                  title={`Click to view ${p} uploads & PDFs`}
+                  title={`Click to view ${p} uploads (${coveredTopics} of ${target} topics covered)`}
                 >
                   <div className="progress-meta">
                     <span>{p}</span>
                     <span>
-                      {count} uploads ({pct}%) &rarr;
+                      {uploadLabel} &bull; {coveredTopics}/{target} ({pctLabel}) &rarr;
                     </span>
                   </div>
                   <div className="progress-track">
-                    <div className="progress-fill" style={{ width: `${pct}%` }} />
+                    <div className="progress-fill" style={{ width: `${rawPct}%` }} />
                   </div>
                 </div>
               );

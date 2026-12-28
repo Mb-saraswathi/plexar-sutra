@@ -15,7 +15,7 @@ const app = express();
 
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
   .split(',')
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 const isLocalhostOrigin = (origin) => {
@@ -25,23 +25,28 @@ const isLocalhostOrigin = (origin) => {
   );
 };
 
+const isVercelOrigin = (origin) => /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    const cleanOrigin = (origin || '').replace(/\/+$/, '');
+    if (
+      !origin ||
+      allowedOrigins.includes('*') ||
+      allowedOrigins.includes(cleanOrigin) ||
+      isVercelOrigin(cleanOrigin) ||
+      isLocalhostOrigin(cleanOrigin)
+    ) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS policy blocked origin: ${origin}`));
+  },
+  credentials: true
+};
+
 app.use(helmet());
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (
-        !origin ||
-        allowedOrigins.includes('*') ||
-        allowedOrigins.includes(origin) ||
-        isLocalhostOrigin(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(new Error(`CORS policy blocked origin: ${origin}`));
-    },
-    credentials: true
-  })
-);
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 app.use(morgan('dev'));
 app.use(express.json({ limit: '10mb' }));

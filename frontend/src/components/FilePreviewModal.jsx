@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import StatusBadge from './StatusBadge';
-import { dataUrlToBlobUrl, downloadDataUrl } from '../utils/helpers';
+import { dataUrlToBlobUrl, downloadDataUrl, parseYouTubeUrl } from '../utils/helpers';
 
 export default function FilePreviewModal({ work, currentUser, onClose, onReview }) {
   const [feedback, setFeedback] = useState('');
@@ -30,6 +30,12 @@ export default function FilePreviewModal({ work, currentUser, onClose, onReview 
     work.fileData &&
     (work.fileData.startsWith('data:application/pdf') || work.fileData.startsWith('data:text/'));
   const isImage = work.fileData && work.fileData.startsWith('data:image/');
+  const isVideo = Boolean(work.videoUrl) || (work.fileData && work.fileData.startsWith('data:video/'));
+  const videoSrc = work.videoUrl || work.fileData;
+  const ytPreview =
+    parseYouTubeUrl(work.link)?.embedUrl
+      ? parseYouTubeUrl(work.link)
+      : parseYouTubeUrl(work.youtubeChannel);
 
   return (
     <div
@@ -60,13 +66,21 @@ export default function FilePreviewModal({ work, currentUser, onClose, onReview 
                 Open Tab
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => downloadDataUrl(work.fileData, work.fileName || 'deliverable')}
-            >
-              Download
-            </button>
+            {(work.fileData || work.videoUrl) && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  if (work.fileData) {
+                    downloadDataUrl(work.fileData, work.fileName || 'deliverable');
+                  } else if (work.videoUrl) {
+                    window.open(work.videoUrl, '_blank');
+                  }
+                }}
+              >
+                Download
+              </button>
+            )}
             <button type="button" className="modal-close" onClick={onClose}>
               &times;
             </button>
@@ -96,6 +110,20 @@ export default function FilePreviewModal({ work, currentUser, onClose, onReview 
               src={work.fileData}
               alt={work.fileName || work.title}
               style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '8px' }}
+            />
+          ) : isVideo ? (
+            <video
+              src={videoSrc}
+              controls
+              style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: '8px', background: '#000' }}
+            />
+          ) : ytPreview?.embedUrl ? (
+            <iframe
+              src={ytPreview.embedUrl}
+              title={work.title || 'YouTube Video'}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              style={{ width: '100%', height: '100%', border: 'none', borderRadius: '8px', background: '#000' }}
             />
           ) : (
             <div style={{ textAlign: 'center', color: 'var(--slate)', padding: '24px' }}>

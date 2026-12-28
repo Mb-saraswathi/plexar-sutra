@@ -10,6 +10,7 @@ import { CORE_TEAM_IDS, DEFAULT_TEAM_SEED } from '../data/contentData';
 import { getSeenTaskIds, markTasksAsSeen } from '../utils/helpers';
 import UserAvatar from '../components/UserAvatar';
 import FilePreviewModal from '../components/FilePreviewModal';
+import EditWorkModal from '../components/EditWorkModal';
 import TopicDeliverablesModal from '../components/TopicDeliverablesModal';
 import OverviewTab from '../components/dashboard/OverviewTab';
 import UploadWorkTab from '../components/dashboard/UploadWorkTab';
@@ -61,8 +62,20 @@ export default function DashboardPage({
   const [activePillarView, setActivePillarView] = useState('Infotainment');
   const [uploadPrefill, setUploadPrefill] = useState(null);
 
+  // Notification Center
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [readNotifIds, setReadNotifIds] = useState(() => {
+    try {
+      const raw = localStorage.getItem(`plexar_read_notifs_${currentUser?.id || 'guest'}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
   // Modals
   const [previewWork, setPreviewWork] = useState(null);
+  const [editingWork, setEditingWork] = useState(null);
   const [topicModalContext, setTopicModalContext] = useState(null);
 
   const syncData = useCallback(async () => {
@@ -134,6 +147,94 @@ export default function DashboardPage({
   const unseenTaskCount = myTasks.filter((t) => !seenIds.includes(t.id)).length;
   const pendingCount = works.filter((w) => w.status === 'Pending').length;
 
+  // Build official workspace notifications
+  const notifications = [];
+  if (announcement?.text) {
+    notifications.push({
+      id: `ann-${announcement.id || announcement.date}`,
+      category: 'Official Notice',
+      tone: 'gold',
+      title: 'Team Announcement',
+      detail: announcement.text,
+      meta: `${announcement.by} • ${announcement.date}`,
+      targetTab: 'overview'
+    });
+  }
+  myTasks
+    .filter((t) => t.status !== 'Done')
+    .slice(0, 5)
+    .forEach((t) => {
+      notifications.push({
+        id: `task-${t.id}-${t.status}`,
+        category: `${t.priority || 'Medium'} Priority Task`,
+        tone: t.priority === 'High' ? 'danger' : 'navy',
+        title: t.title,
+        detail: `Status: ${t.status} • Due ${t.due}`,
+        meta: isAdmin ? `Assigned to ${t.assigneeName}` : 'Assigned by Sai Rahul',
+        targetTab: 'tasks'
+      });
+    });
+  if (isAdmin) {
+    works
+      .filter((w) => w.status === 'Pending')
+      .slice(-5)
+      .reverse()
+      .forEach((w) => {
+        notifications.push({
+          id: `review-${w.id}`,
+          category: 'Pending Review',
+          tone: 'warning',
+          title: w.title,
+          detail: `${w.pillar} • ${w.topic}`,
+          meta: `Submitted by ${w.ownerName} • ${w.date}`,
+          targetTab: 'admin'
+        });
+      });
+  } else {
+    works
+      .filter((w) => w.ownerId === currentUser.id && (w.status === 'Approved' || w.status === 'Revision'))
+      .slice(-5)
+      .reverse()
+      .forEach((w) => {
+        notifications.push({
+          id: `work-${w.id}-${w.status}-${w.feedback || ''}`,
+          category: w.status === 'Approved' ? 'Approved Deliverable' : 'Revision Requested',
+          tone: w.status === 'Approved' ? 'success' : 'danger',
+          title: w.title,
+          detail: w.feedback ? `Admin Note: ${w.feedback}` : `${w.pillar} • ${w.topic}`,
+          meta: `Reviewed • ${w.date}`,
+          targetTab: 'worklog'
+        });
+      });
+  }
+
+  const unreadNotifCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length;
+
+  const markAllNotificationsRead = () => {
+    const allIds = notifications.map((n) => n.id);
+    const merged = Array.from(new Set([...readNotifIds, ...allIds]));
+    setReadNotifIds(merged);
+    try {
+      localStorage.setItem(`plexar_read_notifs_${currentUser.id}`, JSON.stringify(merged));
+    } catch (e) {
+      // ignore storage errors
+    }
+  };
+
+  const handleNotificationClick = (n) => {
+    if (!readNotifIds.includes(n.id)) {
+      const merged = [...readNotifIds, n.id];
+      setReadNotifIds(merged);
+      try {
+        localStorage.setItem(`plexar_read_notifs_${currentUser.id}`, JSON.stringify(merged));
+      } catch (e) {
+        // ignore storage errors
+      }
+    }
+    setNotifOpen(false);
+    switchDashTab(n.targetTab);
+  };
+
   const titles = {
     overview: ['Dashboard Overview', `Welcome back, ${currentUser.name}`],
     upload: ['Upload Work', 'Submit completed deliverables for Team Leader review'],
@@ -189,6 +290,17 @@ export default function DashboardPage({
       showToast('Upload removed.');
     } catch (err) {
       showToast(err.message);
+    }
+  };
+
+  const handleEditWork = async (id, payload) => {
+    try {
+      const res = await worksAPI.update(id, payload);
+      setWorks((prev) => prev.map((w) => (w.id === id ? res.work : w)));
+      showToast('Deliverable updated!');
+    } catch (err) {
+      showToast(err.message);
+      throw err;
     }
   };
 
@@ -255,9 +367,26 @@ export default function DashboardPage({
   const handleProfileUpdate = async (id, payload) => {
     try {
       const res = await profilesAPI.update(id, payload);
-      onUpdateCurrentUser(res.user);
+      if (id === currentUser.id) {
+        onUpdateCurrentUser(res.user);
+      }
       setUsers((prev) => prev.map((u) => (u.id === id ? res.user : u)));
       showToast('Profile updated!');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleProfileDelete = async (id) => {
+    try {
+      await profilesAPI.remove(id);
+      setUsers((prev) => prev.filter((u) => u.id !== id));
+      if (id === currentUser.id) {
+        showToast('Your profile has been removed.');
+        onLogout();
+      } else {
+        showToast('Profile removed.');
+      }
     } catch (err) {
       showToast(err.message);
     }
@@ -457,7 +586,69 @@ export default function DashboardPage({
               <div className="topbar-sub">{topbarSub}</div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', position: 'relative' }}>
+              <div style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline-dark btn-sm notif-trigger"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                  title="Official Workspace Notifications"
+                >
+                  <span aria-hidden="true">&#128276;</span>
+                  <span>Notifications</span>
+                  {unreadNotifCount > 0 && <span className="notif-count">{unreadNotifCount}</span>}
+                </button>
+
+                {notifOpen && (
+                  <div className="notif-popover">
+                    <div className="notif-popover-header">
+                      <div>
+                        <div className="notif-popover-title">Official Notifications</div>
+                        <div className="notif-popover-sub">
+                          {unreadNotifCount > 0
+                            ? `${unreadNotifCount} unread update${unreadNotifCount === 1 ? '' : 's'}`
+                            : 'All caught up'}
+                        </div>
+                      </div>
+                      {unreadNotifCount > 0 && (
+                        <button
+                          type="button"
+                          className="notif-mark-read"
+                          onClick={markAllNotificationsRead}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="notif-list">
+                      {notifications.length ? (
+                        notifications.map((n) => {
+                          const isUnread = !readNotifIds.includes(n.id);
+                          return (
+                            <button
+                              key={n.id}
+                              type="button"
+                              className={`notif-item ${isUnread ? 'unread' : ''}`}
+                              onClick={() => handleNotificationClick(n)}
+                            >
+                              <div className="notif-item-top">
+                                <span className={`notif-tag tone-${n.tone}`}>{n.category}</span>
+                                {isUnread && <span className="notif-unread-dot" />}
+                              </div>
+                              <div className="notif-item-title">{n.title}</div>
+                              <div className="notif-item-detail">{n.detail}</div>
+                              <div className="notif-item-meta">{n.meta}</div>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <div className="notif-empty">No official notifications right now.</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 className="btn btn-outline-dark btn-sm"
@@ -485,12 +676,13 @@ export default function DashboardPage({
           <div className="app-content">
             {announcement && announcement.text && (
               <div className="announcement-bar">
-                <div>
-                  <strong>Announcement:</strong> {announcement.text}{' '}
-                  <span style={{ opacity: 0.75, fontSize: '12px' }}>
-                    — {announcement.by} ({announcement.date})
-                  </span>
+                <div className="announcement-content">
+                  <span className="announcement-badge">Official Notice</span>
+                  <span className="announcement-text">{announcement.text}</span>
                 </div>
+                <span className="announcement-meta">
+                  Issued by {announcement.by} &bull; {announcement.date}
+                </span>
               </div>
             )}
 
@@ -536,6 +728,7 @@ export default function DashboardPage({
                 onViewWorkFile={(w) => setPreviewWork(w)}
                 onUpdateStatusInline={(id, status) => handleUpdateWorkStatus(id, status)}
                 onReviewPrompt={handleReviewPrompt}
+                onEditWork={(w) => setEditingWork(w)}
                 onDeleteWork={handleDeleteWork}
               />
             )}
@@ -543,6 +736,7 @@ export default function DashboardPage({
             {activeTab === 'pillars' && (
               <PillarsTab
                 works={works}
+                currentUser={currentUser}
                 activePillarView={activePillarView}
                 onSelectPillar={setActivePillarView}
                 onUploadHere={(pillar) => {
@@ -551,6 +745,8 @@ export default function DashboardPage({
                 }}
                 onViewWorkFile={(w) => setPreviewWork(w)}
                 onAttachPdf={handleAttachPdf}
+                onEditWork={(w) => setEditingWork(w)}
+                onDeleteWork={handleDeleteWork}
               />
             )}
 
@@ -587,6 +783,7 @@ export default function DashboardPage({
                 avatarVersion={avatarVersion}
                 onAvatarChange={() => setAvatarVersion((v) => v + 1)}
                 onProfileUpdate={handleProfileUpdate}
+                onProfileDelete={handleProfileDelete}
                 showToast={showToast}
               />
             )}
@@ -614,6 +811,13 @@ export default function DashboardPage({
         currentUser={currentUser}
         onClose={() => setPreviewWork(null)}
         onReview={handleUpdateWorkStatus}
+      />
+
+      <EditWorkModal
+        work={editingWork}
+        onClose={() => setEditingWork(null)}
+        onSave={handleEditWork}
+        showToast={showToast}
       />
 
       <TopicDeliverablesModal

@@ -9,18 +9,23 @@ export default function ProfileTab({
   avatarVersion,
   onAvatarChange,
   onProfileUpdate,
+  onProfileDelete,
   showToast
 }) {
+  const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(currentUser.name || '');
+  const [email, setEmail] = useState(currentUser.email || '');
   const [title, setTitle] = useState(
     currentUser.title || (currentUser.role === 'Admin' ? 'Team Leader' : 'Team Member')
   );
   const [bio, setBio] = useState(currentUser.bio || '');
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
     setName(currentUser.name || '');
+    setEmail(currentUser.email || '');
     setTitle(currentUser.title || (currentUser.role === 'Admin' ? 'Team Leader' : 'Team Member'));
     setBio(currentUser.bio || '');
   }, [currentUser]);
@@ -28,7 +33,7 @@ export default function ProfileTab({
   const myWorks = works.filter((w) => w.ownerId === currentUser.id);
   const myApproved = myWorks.filter((w) => w.status === 'Approved').length;
   const myTasksDone = tasks.filter((t) => t.assigneeId === currentUser.id && t.status === 'Done').length;
-  const hasPhoto = Boolean(getSavedAvatar(currentUser.id));
+  const hasPhoto = Boolean(currentUser.avatar || getSavedAvatar(currentUser.id));
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -36,20 +41,22 @@ export default function ProfileTab({
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
-      img.onload = () => {
+      img.onload = async () => {
         const canvas = document.createElement('canvas');
-        const size = 200;
+        const size = 400;
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         setSavedAvatar(currentUser.id, dataUrl);
         onAvatarChange();
-        showToast('Profile photo updated!');
+        await onProfileUpdate(currentUser.id, { avatar: dataUrl });
       };
       img.src = ev.target.result;
     };
@@ -57,10 +64,10 @@ export default function ProfileTab({
     e.target.value = '';
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     setSavedAvatar(currentUser.id, '');
     onAvatarChange();
-    showToast('Profile photo removed.');
+    await onProfileUpdate(currentUser.id, { avatar: '' });
   };
 
   const handleSubmit = async (e) => {
@@ -69,11 +76,37 @@ export default function ProfileTab({
     try {
       await onProfileUpdate(currentUser.id, {
         name: name.trim(),
+        email: email.trim(),
         title: title.trim(),
         bio: bio.trim()
       });
+      setIsEditing(false);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setName(currentUser.name || '');
+    setEmail(currentUser.email || '');
+    setTitle(currentUser.title || (currentUser.role === 'Admin' ? 'Team Leader' : 'Team Member'));
+    setBio(currentUser.bio || '');
+    setIsEditing(false);
+  };
+
+  const handleRemoveProfile = async () => {
+    if (
+      !window.confirm(
+        `Are you sure you want to permanently remove the profile for "${currentUser.name}"? This action cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setRemoving(true);
+    try {
+      await onProfileDelete(currentUser.id);
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -92,23 +125,57 @@ export default function ProfileTab({
             gap: '18px'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '22px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
               <div
-                className="avatar"
                 onClick={() => fileInputRef.current?.click()}
-                title="Click to upload profile photo"
+                title="Click to update profile portrait"
                 style={{
-                  width: '78px',
-                  height: '78px',
-                  fontSize: '30px',
-                  margin: 0,
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                  position: 'relative',
+                  width: '140px',
+                  height: '140px',
+                  borderRadius: '50%',
+                  padding: '4px',
+                  background: 'linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 100%)',
+                  boxShadow: '0 14px 34px rgba(0, 0, 0, 0.42)',
                   cursor: 'pointer',
-                  overflow: 'hidden'
+                  flexShrink: 0
                 }}
               >
-                <UserAvatar user={currentUser} avatarVersion={avatarVersion} />
+                <div
+                  className="avatar"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    fontSize: '46px',
+                    margin: 0,
+                    padding: 0,
+                    border: '3px solid var(--navy-deep)',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <UserAvatar user={currentUser} avatarVersion={avatarVersion} />
+                </div>
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: '4px',
+                    right: '4px',
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    background: 'var(--navy-deep)',
+                    color: 'var(--gold-light)',
+                    border: '2px solid var(--gold)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '14px',
+                    boxShadow: '0 3px 8px rgba(0,0,0,0.4)'
+                  }}
+                >
+                  &#9998;
+                </span>
               </div>
               <input
                 ref={fileInputRef}
@@ -117,23 +184,23 @@ export default function ProfileTab({
                 className="hidden"
                 onChange={handlePhotoUpload}
               />
-              <div style={{ display: 'flex', gap: '6px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
-                  style={{ padding: '3px 9px', fontSize: '11px' }}
+                  style={{ padding: '3px 10px', fontSize: '11px', letterSpacing: '0.02em' }}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Upload Photo
+                  {hasPhoto ? 'Change Photo' : 'Upload Photo'}
                 </button>
                 {hasPhoto && (
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
                     style={{
-                      padding: '3px 8px',
+                      padding: '3px 9px',
                       fontSize: '11px',
-                      borderColor: 'rgba(252,165,165,0.6)',
+                      borderColor: 'rgba(252,165,165,0.55)',
                       color: '#FCA5A5'
                     }}
                     onClick={handleRemovePhoto}
@@ -248,6 +315,25 @@ export default function ProfileTab({
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">Account &amp; Role Details</h3>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {!isEditing && (
+              <button
+                type="button"
+                className="btn btn-navy btn-sm"
+                onClick={() => setIsEditing(true)}
+              >
+                Modify Profile
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={handleRemoveProfile}
+              disabled={removing}
+            >
+              {removing ? 'Removing...' : 'Remove Profile'}
+            </button>
+          </div>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="form-row">
@@ -258,20 +344,33 @@ export default function ProfileTab({
                 className="form-control"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                disabled={!isEditing}
                 required
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Designation / Title</label>
+              <label className="form-label">Email Address</label>
               <input
-                type="text"
+                type="email"
                 className="form-control"
-                placeholder="e.g., Team Member • Script Writer"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={!isEditing}
                 required
               />
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Designation / Title</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="e.g., Team Member • Script Writer"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={!isEditing}
+              required
+            />
           </div>
           <div className="form-group">
             <label className="form-label">Focus Area / Bio</label>
@@ -281,11 +380,19 @@ export default function ProfileTab({
               placeholder="Describe your role, focus areas, and responsibilities..."
               value={bio}
               onChange={(e) => setBio(e.target.value)}
+              disabled={!isEditing}
             />
           </div>
-          <button type="submit" className="btn btn-navy" disabled={saving}>
-            {saving ? 'Saving...' : 'Save Profile Changes'}
-          </button>
+          {isEditing && (
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <button type="submit" className="btn btn-navy" disabled={saving}>
+                {saving ? 'Saving...' : 'Save Profile Changes'}
+              </button>
+              <button type="button" className="btn btn-outline-dark" onClick={handleCancelEdit}>
+                Cancel
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </section>

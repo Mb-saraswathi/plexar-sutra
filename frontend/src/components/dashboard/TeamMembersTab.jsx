@@ -15,12 +15,12 @@ export default function TeamMembersTab({ coreMembers, works, avatarVersion, onFi
             <div
               className="avatar"
               style={{
-                width: '70px',
-                height: '70px',
-                fontSize: '26px',
+                width: '104px',
+                height: '104px',
+                fontSize: '36px',
                 margin: 0,
                 overflow: 'hidden',
-                boxShadow: '0 6px 20px rgba(0,0,0,0.35)'
+                boxShadow: '0 8px 24px rgba(0,0,0,0.35)'
               }}
             >
               <UserAvatar user={leader} avatarVersion={avatarVersion} />

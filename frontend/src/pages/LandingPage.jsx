@@ -137,7 +137,10 @@ export default function LandingPage({ currentUser, onOpenAuth, onLogout }) {
             >
               <div className="pillar-media">
                 <img src={awarenessImg} alt="Awareness Content" />
-                <div className="pillar-media-label">Awareness Content</div>
+                <div className="pillar-media-label">
+                  <span className="pillar-media-brand">PLEXAR SUTRA</span>
+                  <span>Awareness Content</span>
+                </div>
               </div>
               <div className="pillar-body">
                 <div className="pillar-num">Pillar 01</div>
@@ -154,13 +157,16 @@ export default function LandingPage({ currentUser, onOpenAuth, onLogout }) {
             </div>
 
             <div
-              className="pillar-card gold"
+              className="pillar-card"
               onClick={() => selectPillarAndScroll('education')}
               style={{ cursor: 'pointer' }}
             >
               <div className="pillar-media">
                 <img src={educationImg} alt="Educational Categories" />
-                <div className="pillar-media-label">Educational Categories</div>
+                <div className="pillar-media-label">
+                  <span className="pillar-media-brand">PLEXAR SUTRA</span>
+                  <span>Educational Categories</span>
+                </div>
               </div>
               <div className="pillar-body">
                 <div className="pillar-num">Pillar 02</div>
@@ -184,7 +190,10 @@ export default function LandingPage({ currentUser, onOpenAuth, onLogout }) {
             >
               <div className="pillar-media">
                 <img src={infotainmentImg} alt="Infotainment" />
-                <div className="pillar-media-label">Infotainment</div>
+                <div className="pillar-media-label">
+                  <span className="pillar-media-brand">PLEXAR SUTRA</span>
+                  <span>Infotainment</span>
+                </div>
               </div>
               <div className="pillar-body">
                 <div className="pillar-num">Pillar 03</div>

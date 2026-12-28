@@ -32,7 +32,7 @@ const validateSignup = (req, res, next) => {
 };
 
 const validateWorkCreate = (req, res, next) => {
-  const { title, pillar, topic, date, notes } = req.body || {};
+  const { title, pillar, topic, date, selectedPerson } = req.body || {};
   const validPillars = ['Awareness Content', 'Educational Categories', 'Infotainment'];
 
   if (!isNonEmptyString(title)) {
@@ -44,11 +44,11 @@ const validateWorkCreate = (req, res, next) => {
   if (!isNonEmptyString(topic)) {
     return next(createValidationError('Topic or category is required.'));
   }
+  if (!isNonEmptyString(selectedPerson)) {
+    return next(createValidationError('Selected person is required.'));
+  }
   if (!isNonEmptyString(date)) {
     return next(createValidationError('Completion date is required.'));
-  }
-  if (!isNonEmptyString(notes)) {
-    return next(createValidationError('Work summary / notes are required.'));
   }
   return next();
 };
