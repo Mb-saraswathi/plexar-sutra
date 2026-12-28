@@ -765,8 +765,11 @@ export default function DashboardPage({
             {activeTab === 'team' && (
               <TeamMembersTab
                 coreMembers={coreMembers}
+                currentUser={currentUser}
                 works={works}
                 avatarVersion={avatarVersion}
+                onAvatarChange={() => setAvatarVersion((v) => v + 1)}
+                onProfileUpdate={handleProfileUpdate}
                 onFilterWorkByMember={(name) => {
                   setWorkSearch(name);
                   setWorkFilterStatus('all');

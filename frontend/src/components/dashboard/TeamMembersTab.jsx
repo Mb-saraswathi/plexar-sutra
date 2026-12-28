@@ -1,11 +1,36 @@
 import UserAvatar from '../UserAvatar';
+import { getSavedAvatar, setSavedAvatar } from '../../utils/helpers';
 
-export default function TeamMembersTab({ coreMembers, works, avatarVersion, onFilterWorkByMember }) {
+export default function TeamMembersTab({
+  coreMembers,
+  currentUser,
+  works,
+  avatarVersion,
+  onAvatarChange,
+  onProfileUpdate,
+  onFilterWorkByMember
+}) {
   const leader = coreMembers.find((u) => u.role === 'Admin');
   const members = coreMembers.filter((u) => u.role !== 'Admin');
 
   const leaderUploads = leader ? works.filter((w) => w.ownerId === leader.id).length : 0;
   const totalTeamApproved = works.filter((w) => w.status === 'Approved').length;
+
+  const canManagePhoto = (member) =>
+    currentUser && (currentUser.id === member.id || currentUser.role === 'Admin');
+
+  const hasPhoto = (member) => {
+    const hasServerField = Object.prototype.hasOwnProperty.call(member, 'avatar');
+    return Boolean(hasServerField ? member.avatar : getSavedAvatar(member.id));
+  };
+
+  const handleRemovePhoto = async (member) => {
+    setSavedAvatar(member.id, '');
+    if (onAvatarChange) onAvatarChange();
+    if (onProfileUpdate) {
+      await onProfileUpdate(member.id, { avatar: '' });
+    }
+  };
 
   return (
     <section id="tab-team" className="dash-tab">
@@ -123,6 +148,16 @@ export default function TeamMembersTab({ coreMembers, works, avatarVersion, onFi
               >
                 View Deliverables
               </button>
+              {canManagePhoto(u) && hasPhoto(u) && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  style={{ width: '100%', marginTop: '6px' }}
+                  onClick={() => handleRemovePhoto(u)}
+                >
+                  Remove Photo
+                </button>
+              )}
             </div>
           );
         })}

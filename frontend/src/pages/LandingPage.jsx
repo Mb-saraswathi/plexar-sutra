@@ -176,8 +176,6 @@ export default function LandingPage({ currentUser, onOpenAuth, onLogout }) {
                 </p>
                 <div className="pillar-meta">
                   <span className="badge badge-gold">51 Categories</span>
-                  <span className="badge badge-navy">400 Topics</span>
-                  <span className="badge badge-navy">2,737 Videos</span>
                 </div>
               </div>
             </div>

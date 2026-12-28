@@ -3,7 +3,8 @@ import { getSavedAvatar } from '../utils/helpers';
 export default function UserAvatar({ user, avatarVersion }) {
   // avatarVersion triggers re-render when localStorage avatar changes
   void avatarVersion;
-  const pic = user?.avatar || (user?.id ? getSavedAvatar(user.id) : '');
+  const hasServerAvatarField = user && Object.prototype.hasOwnProperty.call(user, 'avatar');
+  const pic = hasServerAvatarField ? user.avatar : user?.id ? getSavedAvatar(user.id) : '';
   if (pic) {
     return (
       <img

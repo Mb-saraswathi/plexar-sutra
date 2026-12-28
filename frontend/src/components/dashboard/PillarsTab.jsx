@@ -17,7 +17,7 @@ function getTopicOrderMap(pillar) {
 
 const PILLAR_META = [
   { key: 'Awareness Content', num: 'Pillar 01', sub: '27 Core Topics' },
-  { key: 'Educational Categories', num: 'Pillar 02', sub: '51 Categories • 400 Topics • 2,737 Videos' },
+  { key: 'Educational Categories', num: 'Pillar 02', sub: '51 Categories' },
   { key: 'Infotainment', num: 'Pillar 03', sub: '80 Series • 1,200 Episodes • 60 Hrs' }
 ];
 
