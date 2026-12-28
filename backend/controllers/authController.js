@@ -99,7 +99,7 @@ const login = async (req, res, next) => {
 
     if (!user) {
       return res.status(401).json({
-        error: 'Invalid email or password. Try one of the quick demo buttons below.'
+        error: 'No account found for this email. Please click "Create Account" to register.'
       });
     }
 
@@ -108,11 +108,16 @@ const login = async (req, res, next) => {
       isMatch = await bcrypt.compare(password, user.password);
     } else {
       isMatch = user.password === password;
+      if (isMatch) {
+        // Upgrade legacy plaintext password to bcrypt hash on successful login
+        const hashed = await bcrypt.hash(password, 10);
+        await supabase.from('profiles').update({ password: hashed }).eq('id', user.id);
+      }
     }
 
     if (!isMatch) {
       return res.status(401).json({
-        error: 'Invalid email or password. Try one of the quick demo buttons below.'
+        error: 'Incorrect password. Please check your password and try again.'
       });
     }
 
@@ -130,8 +135,13 @@ const signup = async (req, res, next) => {
     const name = req.body.name.trim();
     const email = req.body.email.trim().toLowerCase();
     const password = req.body.password;
-    const role = req.body.role === 'Admin' ? 'Admin' : 'Member';
-    const title = role === 'Admin' ? 'Team Leader' : 'Team Member';
+    const role = ['Guest', 'Member', 'Admin'].includes(req.body.role) ? req.body.role : 'Guest';
+    const title =
+      role === 'Admin'
+        ? 'Team Leader'
+        : role === 'Member'
+          ? 'Team Member'
+          : 'Guest User';
     const bio = (req.body.bio || '').trim() || title;
 
     const { data: existing, error: lookupError } = await supabase
@@ -172,7 +182,7 @@ const signup = async (req, res, next) => {
       throw new Error(`Failed to create profile: ${insertError.message}`);
     }
 
-    const safeUser = sanitizeUser(data || newUser);
+    const safeUser = { ...sanitizeUser(data || newUser), avatar: '' };
     const token = signToken(safeUser);
     return res.status(201).json({ token, user: safeUser });
   } catch (err) {

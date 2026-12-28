@@ -115,9 +115,10 @@ export default function OverviewTab({
                                   style={{ padding: '2px 8px', fontSize: '10.5px' }}
                                   onClick={() => onViewWorkFile(w)}
                                 >
-                                  {w.videoUrl || w.fileData?.startsWith('data:video/')
-                                    ? 'Watch Video'
-                                    : 'View File'}
+                                  {w.fileData?.startsWith('data:video/') ||
+                                  /\.(mp4|webm|mov|m4v|avi|mkv)(\?|$)/i.test(w.fileName || w.videoUrl || '')
+                                    ? '\u{1F3AC} Watch Video'
+                                    : '\u{1F4C4} View PDF'}
                                 </button>
                               )}
                             </div>

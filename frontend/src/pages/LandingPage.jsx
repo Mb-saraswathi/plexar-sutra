@@ -151,7 +151,6 @@ export default function LandingPage({ currentUser, onOpenAuth, onLogout }) {
                 </p>
                 <div className="pillar-meta">
                   <span className="badge badge-gold">27 Core Topics</span>
-                  <span className="badge badge-navy">OTT Summary</span>
                 </div>
               </div>
             </div>
@@ -263,7 +262,6 @@ export default function LandingPage({ currentUser, onOpenAuth, onLogout }) {
                 <div key={`${landingPillar}-${i}`} className="catalog-item">
                   <div className="catalog-item-num">{item.num}</div>
                   <div className="catalog-item-title">{item.title}</div>
-                  <div className="catalog-item-meta">{item.meta}</div>
                 </div>
               ))
             ) : (

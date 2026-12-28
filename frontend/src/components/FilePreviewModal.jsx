@@ -26,11 +26,25 @@ export default function FilePreviewModal({ work, currentUser, onClose, onReview 
 
   if (!work) return null;
 
-  const isPdfOrText =
+  const isPdfData =
     work.fileData &&
     (work.fileData.startsWith('data:application/pdf') || work.fileData.startsWith('data:text/'));
-  const isImage = work.fileData && work.fileData.startsWith('data:image/');
-  const isVideo = Boolean(work.videoUrl) || (work.fileData && work.fileData.startsWith('data:video/'));
+  const isPdfUrl =
+    Boolean(work.videoUrl) && /\.(pdf|txt)(\?|$)/i.test(work.fileName || work.videoUrl || '');
+  const isPdfOrText = Boolean(isPdfData || isPdfUrl);
+
+  const isImageData = work.fileData && work.fileData.startsWith('data:image/');
+  const isImageUrl =
+    Boolean(work.videoUrl) && /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(work.fileName || work.videoUrl || '');
+  const isImage = Boolean(isImageData || isImageUrl);
+
+  const isVideo =
+    !isPdfOrText &&
+    !isImage &&
+    (Boolean(work.videoUrl) || (work.fileData && work.fileData.startsWith('data:video/')));
+
+  const pdfSrc = isPdfData ? blobUrl : work.videoUrl;
+  const imageSrc = work.fileData || work.videoUrl;
   const videoSrc = work.videoUrl || work.fileData;
   const ytPreview =
     parseYouTubeUrl(work.link)?.embedUrl
@@ -57,11 +71,11 @@ export default function FilePreviewModal({ work, currentUser, onClose, onReview 
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            {isPdfOrText && blobUrl && (
+            {isPdfOrText && pdfSrc && (
               <button
                 type="button"
                 className="btn btn-outline-dark btn-sm"
-                onClick={() => window.open(blobUrl, '_blank')}
+                onClick={() => window.open(pdfSrc, '_blank')}
               >
                 Open Tab
               </button>
@@ -99,15 +113,15 @@ export default function FilePreviewModal({ work, currentUser, onClose, onReview 
             background: '#F1F5F9'
           }}
         >
-          {isPdfOrText && blobUrl ? (
+          {isPdfOrText && pdfSrc ? (
             <iframe
-              src={blobUrl}
+              src={pdfSrc}
               title={work.fileName || work.title}
               style={{ width: '100%', height: '100%', border: 'none', borderRadius: '8px', background: '#fff' }}
             />
           ) : isImage ? (
             <img
-              src={work.fileData}
+              src={imageSrc}
               alt={work.fileName || work.title}
               style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '8px' }}
             />

@@ -70,7 +70,6 @@ export default function ContentLibraryTab({ works, onOpenTopic }) {
                   )}
                 </div>
                 <div className="catalog-item-title">{item.title}</div>
-                <div className="catalog-item-meta">{item.meta}</div>
               </div>
             );
           })}

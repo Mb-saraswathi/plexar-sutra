@@ -520,7 +520,11 @@ export default function DashboardPage({
               <div className="user-chip-info">
                 <div className="user-chip-name">{currentUser.name}</div>
                 <div className="user-chip-role">
-                  {isAdmin ? 'Team Leader (Admin)' : 'Team Member'}
+                  {isAdmin
+                    ? 'Team Leader (Admin)'
+                    : currentUser.role === 'Guest'
+                      ? 'Guest User'
+                      : 'Team Member'}
                 </div>
               </div>
             </div>

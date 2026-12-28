@@ -299,18 +299,18 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Replace or Remove Video Upload</label>
+            <label className="form-label">Replace or Remove Video / PDF Upload</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <input
                 type="file"
                 className="form-control"
                 style={{ flex: 1 }}
-                accept="video/*"
+                accept="video/*,application/pdf,.pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
                 onChange={(e) => setNewVideoFile(e.target.files?.[0] || null)}
               />
               {(fileName || newVideoFile) && (
                 <button type="button" className="btn btn-danger btn-sm" onClick={handleRemoveVideo}>
-                  Remove Video ({newVideoFile ? newVideoFile.name : fileName})
+                  Remove File ({newVideoFile ? newVideoFile.name : fileName})
                 </button>
               )}
             </div>

@@ -220,7 +220,7 @@ export function getCatalogItems(pillar) {
     return AWARENESS_TOPICS.map((t, i) => ({
       num: `Topic ${i + 1}`,
       title: t,
-      meta: 'Awareness Content • OTT Summary'
+      meta: 'Awareness Content'
     }));
   }
   if (pillar === 'education') {

@@ -16,17 +16,18 @@ const validateLogin = (req, res, next) => {
 
 const validateSignup = (req, res, next) => {
   const { name, email, password, role } = req.body || {};
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!isNonEmptyString(name)) {
     return next(createValidationError('Full name is required.'));
   }
-  if (!isNonEmptyString(email) || !email.includes('@')) {
+  if (!isNonEmptyString(email) || !emailRegex.test(email.trim())) {
     return next(createValidationError('A valid email address is required.'));
   }
-  if (!isNonEmptyString(password) || password.length < 4) {
-    return next(createValidationError('Password must be at least 4 characters.'));
+  if (!isNonEmptyString(password) || password.trim().length < 6) {
+    return next(createValidationError('Password must be at least 6 characters.'));
   }
-  if (role && !['Member', 'Admin'].includes(role)) {
-    return next(createValidationError('Role must be Member or Admin.'));
+  if (role && !['Guest', 'Member', 'Admin'].includes(role)) {
+    return next(createValidationError('Role must be Guest, Member, or Admin.'));
   }
   return next();
 };

@@ -1,9 +1,22 @@
 import { useState } from 'react';
 import StatusBadge from '../StatusBadge';
+import { AWARENESS_TOPICS, EDUCATION_CATEGORIES, INFOTAINMENT_TOPICS } from '../../data/contentData';
 import { downloadDataUrl, parseYouTubeUrl } from '../../utils/helpers';
 
+function getTopicOrderMap(pillar) {
+  const list =
+    pillar === 'Educational Categories'
+      ? EDUCATION_CATEGORIES.map((c) => c.title)
+      : pillar === 'Infotainment'
+        ? INFOTAINMENT_TOPICS
+        : AWARENESS_TOPICS;
+  const map = new Map();
+  list.forEach((t, idx) => map.set(t.toLowerCase().trim(), idx));
+  return map;
+}
+
 const PILLAR_META = [
-  { key: 'Awareness Content', num: 'Pillar 01', sub: '27 Core Topics • OTT Summary' },
+  { key: 'Awareness Content', num: 'Pillar 01', sub: '27 Core Topics' },
   { key: 'Educational Categories', num: 'Pillar 02', sub: '51 Categories • 400 Topics • 2,737 Videos' },
   { key: 'Infotainment', num: 'Pillar 03', sub: '80 Series • 1,200 Episodes • 60 Hrs' }
 ];
@@ -22,8 +35,8 @@ export default function PillarsTab({
   const [search, setSearch] = useState('');
   const q = search.toLowerCase().trim();
 
-  const items = [...works]
-    .reverse()
+  const orderMap = getTopicOrderMap(activePillarView);
+  const items = works
     .filter(
       (w) =>
         w.pillar === activePillarView &&
@@ -32,7 +45,18 @@ export default function PillarsTab({
           w.topic.toLowerCase().includes(q) ||
           w.ownerName.toLowerCase().includes(q) ||
           (w.fileName || '').toLowerCase().includes(q))
-    );
+    )
+    .sort((a, b) => {
+      const idxA = orderMap.get(String(a.topic || '').toLowerCase().trim());
+      const idxB = orderMap.get(String(b.topic || '').toLowerCase().trim());
+      const posA = idxA !== undefined ? idxA : Number.MAX_SAFE_INTEGER;
+      const posB = idxB !== undefined ? idxB : Number.MAX_SAFE_INTEGER;
+      if (posA !== posB) return posA - posB;
+      return String(a.title || '').localeCompare(String(b.title || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      });
+    });
 
   return (
     <section id="tab-pillars" className="dash-tab">
@@ -223,21 +247,30 @@ export default function PillarsTab({
                     )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    {w.fileName && (
+                    {w.fileName ? (
                       <button
                         type="button"
                         className="btn btn-navy btn-sm"
                         onClick={() => (w.fileData || w.videoUrl ? onViewWorkFile(w) : onAttachPdf(w))}
-                        title={w.fileData || w.videoUrl ? 'Open Preview' : 'Attach & Open File'}
+                        title={w.fileData || w.videoUrl ? 'Open Preview' : 'Attach & View PDF'}
                       >
                         <span>
-                          {w.videoUrl || w.fileData?.startsWith('data:video/')
-                            ? 'Watch Video'
-                            : w.fileData
-                              ? 'View File'
-                              : 'Attach & View'}{' '}
-                          ({w.fileName})
+                          {w.fileData?.startsWith('data:video/') ||
+                          /\.(mp4|webm|mov|m4v|avi|mkv)(\?|$)/i.test(w.fileName || w.videoUrl || '')
+                            ? '\u{1F3AC} Watch Video'
+                            : w.fileData || w.videoUrl
+                              ? '\u{1F4C4} View PDF'
+                              : '\u{1F4C4} Attach & View PDF'}
                         </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-navy btn-sm"
+                        onClick={() => onAttachPdf(w)}
+                        title="Attach & View PDF"
+                      >
+                        <span>&#128196; View / Attach PDF</span>
                       </button>
                     )}
                     {w.fileData && (

@@ -370,13 +370,13 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">
-                Video of the Person Upload (MP4, WebM, MOV — Unlimited Duration)
+                Video or PDF / Document Upload (MP4, WebM, PDF, DOC, PPT, Image)
               </label>
               <input
                 key={`video-${fileInputKey}`}
                 type="file"
                 className="form-control"
-                accept="video/*"
+                accept="video/*,application/pdf,.pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
                 onChange={(e) => setFileObj(e.target.files?.[0] || null)}
               />
             </div>
