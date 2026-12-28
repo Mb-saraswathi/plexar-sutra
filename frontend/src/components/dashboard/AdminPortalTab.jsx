@@ -14,9 +14,11 @@ export default function AdminPortalTab({
   onPostAnnouncement,
   showToast
 }) {
+  const assignableMembers = coreMembers.filter((u) => u.role !== 'Admin');
+
   const [feedbackMap, setFeedbackMap] = useState({});
   const [taskTitle, setTaskTitle] = useState('');
-  const [taskAssignee, setTaskAssignee] = useState(users[0]?.id || '');
+  const [taskAssignee, setTaskAssignee] = useState(assignableMembers[0]?.id || '');
   const [taskPriority, setTaskPriority] = useState('Medium');
   const [taskDue, setTaskDue] = useState(new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
   const [annText, setAnnText] = useState('');
@@ -30,10 +32,10 @@ export default function AdminPortalTab({
   }, [works]);
 
   useEffect(() => {
-    if (!taskAssignee && users.length) {
-      setTaskAssignee(users[0].id);
+    if ((!taskAssignee || !assignableMembers.some((m) => m.id === taskAssignee)) && assignableMembers.length) {
+      setTaskAssignee(assignableMembers[0].id);
     }
-  }, [users, taskAssignee]);
+  }, [assignableMembers, taskAssignee]);
 
   const pending = works.filter((w) => w.status === 'Pending').length;
   const approved = works.filter((w) => w.status === 'Approved').length;
@@ -341,9 +343,9 @@ export default function AdminPortalTab({
                   onChange={(e) => setTaskAssignee(e.target.value)}
                   required
                 >
-                  {users.map((u) => (
+                  {assignableMembers.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.name} ({u.title || u.role})
+                      {u.name}
                     </option>
                   ))}
                 </select>

@@ -3,6 +3,59 @@ const supabase = require('../config/supabase');
 const { signToken } = require('../middleware/authMiddleware');
 const { getAvatarMap } = require('./profileController');
 
+const DEMO_TEAM_ACCOUNTS = [
+  {
+    id: 'u-rahul',
+    name: 'Sai Rahul',
+    email: 'rahul@plexarsutra.com',
+    password: 'rahul123',
+    role: 'Admin',
+    title: 'Team Leader',
+    bio: 'Project Lead & Quality Review Admin',
+    joined: '2026-01-10'
+  },
+  {
+    id: 'u-mohan',
+    name: 'Mohan',
+    email: 'mohan@plexarsutra.com',
+    password: 'mohan123',
+    role: 'Member',
+    title: 'Team Member',
+    bio: 'Educational Categories & Course Research',
+    joined: '2026-01-12'
+  },
+  {
+    id: 'u-akash',
+    name: 'Akash',
+    email: 'akash@plexarsutra.com',
+    password: 'akash123',
+    role: 'Member',
+    title: 'Team Member • Editor',
+    bio: 'Video Editing & Post-Production',
+    joined: '2026-01-12'
+  },
+  {
+    id: 'u-saraswathi',
+    name: 'Saraswathi',
+    email: 'saraswathi@plexarsutra.com',
+    password: 'saraswathi123',
+    role: 'Member',
+    title: 'Team Member • Script Writer',
+    bio: 'Script Writing & Awareness Content',
+    joined: '2026-01-14'
+  },
+  {
+    id: 'u-rahul-editor',
+    name: 'Rahul',
+    email: 'rahul.editor@plexarsutra.com',
+    password: 'rahuleditor123',
+    role: 'Member',
+    title: 'Team Member • Editor',
+    bio: 'Video & Content Editor — Editing & Post-Production',
+    joined: '2026-12-24'
+  }
+];
+
 const sanitizeUser = (user) => {
   if (!user) return null;
   const { password, ...rest } = user;
@@ -24,7 +77,26 @@ const login = async (req, res, next) => {
       throw new Error(`Database error: ${error.message}`);
     }
 
-    const user = users && users[0];
+    let user = users && users[0];
+
+    // If a core demo account was removed or not yet seeded, restore it on valid demo login
+    if (!user) {
+      const demo = DEMO_TEAM_ACCOUNTS.find(
+        (d) => d.email === email && d.password === password
+      );
+      if (demo) {
+        const { data: inserted, error: insertErr } = await supabase
+          .from('profiles')
+          .upsert(demo, { onConflict: 'id' })
+          .select()
+          .single();
+        if (insertErr) {
+          throw new Error(`Database error: ${insertErr.message}`);
+        }
+        user = inserted || demo;
+      }
+    }
+
     if (!user) {
       return res.status(401).json({
         error: 'Invalid email or password. Try one of the quick demo buttons below.'
