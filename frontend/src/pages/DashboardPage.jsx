@@ -15,6 +15,7 @@ import TopicDeliverablesModal from '../components/TopicDeliverablesModal';
 import OverviewTab from '../components/dashboard/OverviewTab';
 import UploadWorkTab from '../components/dashboard/UploadWorkTab';
 import WorkHistoryTab from '../components/dashboard/WorkHistoryTab';
+import PendingTab from '../components/dashboard/PendingTab';
 import PillarsTab from '../components/dashboard/PillarsTab';
 import TasksTab from '../components/dashboard/TasksTab';
 import TeamMembersTab from '../components/dashboard/TeamMembersTab';
@@ -26,6 +27,7 @@ const VALID_TABS = [
   'overview',
   'upload',
   'worklog',
+  'pending',
   'pillars',
   'tasks',
   'team',
@@ -51,7 +53,14 @@ export default function DashboardPage({
 
   const [prevTab, setPrevTab] = useState('overview');
   const [users, setUsers] = useState(DEFAULT_TEAM_SEED);
-  const [works, setWorks] = useState([]);
+  const [works, setWorks] = useState(() => {
+    try {
+      const cached = localStorage.getItem('plexar_works_cache_v1');
+      return cached ? JSON.parse(cached) : [];
+    } catch (e) {
+      return [];
+    }
+  });
   const [tasks, setTasks] = useState([]);
   const [announcement, setAnnouncement] = useState(null);
   const [avatarVersion, setAvatarVersion] = useState(0);
@@ -93,7 +102,19 @@ export default function DashboardPage({
         const refreshed = pRes.profiles.find((u) => u.id === currentUser.id);
         if (refreshed) onUpdateCurrentUser(refreshed);
       }
-      if (wRes.works) setWorks(wRes.works);
+      if (wRes.works) {
+        setWorks(wRes.works);
+        try {
+          const light = wRes.works.map(({ fileData, ...rest }) => ({
+            ...rest,
+            fileData: '',
+            hasFile: Boolean(rest.hasFile || fileData || rest.videoUrl)
+          }));
+          localStorage.setItem('plexar_works_cache_v1', JSON.stringify(light));
+        } catch (e) {
+          // ignore storage quota errors
+        }
+      }
       if (tRes.tasks) setTasks(tRes.tasks);
       if (aRes.announcement) setAnnouncement(aRes.announcement);
     } catch (err) {
@@ -103,7 +124,9 @@ export default function DashboardPage({
 
   useEffect(() => {
     syncData();
-    const timer = setInterval(syncData, 10000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') syncData();
+    }, 30000);
     const handleFocus = () => syncData();
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') syncData();
@@ -116,6 +139,29 @@ export default function DashboardPage({
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [syncData]);
+
+  const handleViewWorkFile = async (w) => {
+    if (!w) return;
+    if (w.fileData || w.videoUrl) {
+      setPreviewWork(w);
+      return;
+    }
+    if (w.hasFile) {
+      try {
+        showToast('Loading file preview...');
+        const res = await worksAPI.getById(w.id);
+        if (res?.work) {
+          setWorks((prev) => prev.map((item) => (item.id === w.id ? res.work : item)));
+          setPreviewWork(res.work);
+          return;
+        }
+      } catch (err) {
+        showToast(err.message);
+        return;
+      }
+    }
+    setPreviewWork(w);
+  };
 
   useEffect(() => {
     if (activeTab === 'tasks' && currentUser) {
@@ -239,6 +285,7 @@ export default function DashboardPage({
     overview: ['Dashboard Overview', `Welcome back, ${currentUser.name}`],
     upload: ['Upload Work', 'Submit completed deliverables for Team Leader review'],
     worklog: ['Work History', 'All team uploads and approval status'],
+    pending: ['Pending', 'Pending reviews, revision items, and missing topics'],
     pillars: ['3 Content Pillars', 'Awareness Content, Educational Categories & Infotainment'],
     tasks: [
       isAdmin ? 'Assigned Tasks' : 'My Tasks',
@@ -337,8 +384,13 @@ export default function DashboardPage({
   const handleUpdateTaskStatus = async (id, status) => {
     try {
       const res = await tasksAPI.updateStatus(id, status);
-      setTasks((prev) => prev.map((t) => (t.id === id ? res.task : t)));
-      showToast(`Task status updated to ${status}!`);
+      if (status === 'Done' || res.deleted) {
+        setTasks((prev) => prev.filter((t) => t.id !== id));
+        showToast('Task completed and removed!');
+      } else {
+        setTasks((prev) => prev.map((t) => (t.id === id ? res.task : t)));
+        showToast(`Task status updated to ${status}!`);
+      }
     } catch (err) {
       showToast(err.message);
     }
@@ -402,8 +454,8 @@ export default function DashboardPage({
     const norm = (s) => String(s || '').toLowerCase().trim();
     const matching = [...works].reverse().filter((w) => norm(w.topic) === norm(item.title));
 
-    if (matching.length === 1 && matching[0].fileData) {
-      setPreviewWork(matching[0]);
+    if (matching.length === 1 && (matching[0].fileData || matching[0].videoUrl || matching[0].hasFile)) {
+      handleViewWorkFile(matching[0]);
       return;
     }
 
@@ -457,7 +509,13 @@ export default function DashboardPage({
               onClick={() => switchDashTab('worklog')}
             >
               <span>Work History</span>
-              <span className="pill">{works.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`side-link ${activeTab === 'pending' ? 'active' : ''}`}
+              onClick={() => switchDashTab('pending')}
+            >
+              <span>Pending</span>
             </button>
             <button
               type="button"
@@ -465,7 +523,6 @@ export default function DashboardPage({
               onClick={() => switchDashTab('pillars')}
             >
               <span>Pillars</span>
-              <span className="pill">{works.length}</span>
             </button>
             <button
               type="button"
@@ -506,7 +563,6 @@ export default function DashboardPage({
                   onClick={() => switchDashTab('admin')}
                 >
                   <span>Admin Portal</span>
-                  <span className="pill">{pendingCount}</span>
                 </button>
               </div>
             )}
@@ -703,7 +759,7 @@ export default function DashboardPage({
                   switchDashTab('pillars');
                 }}
                 onSwitchTab={switchDashTab}
-                onViewWorkFile={(w) => setPreviewWork(w)}
+                onViewWorkFile={handleViewWorkFile}
               />
             )}
 
@@ -729,11 +785,26 @@ export default function DashboardPage({
                   setWorkFilterStatus('all');
                 }}
                 onBack={() => switchDashTab(prevTab !== activeTab ? prevTab : 'overview')}
-                onViewWorkFile={(w) => setPreviewWork(w)}
+                onViewWorkFile={handleViewWorkFile}
                 onUpdateStatusInline={(id, status) => handleUpdateWorkStatus(id, status)}
                 onReviewPrompt={handleReviewPrompt}
                 onEditWork={(w) => setEditingWork(w)}
                 onDeleteWork={handleDeleteWork}
+              />
+            )}
+
+            {activeTab === 'pending' && (
+              <PendingTab
+                works={works}
+                currentUser={currentUser}
+                onViewWorkFile={handleViewWorkFile}
+                onUpdateStatusInline={(id, status) => handleUpdateWorkStatus(id, status)}
+                onEditWork={(w) => setEditingWork(w)}
+                onDeleteWork={handleDeleteWork}
+                onUploadMissing={(pillar, topic) => {
+                  setUploadPrefill({ pillar, topic });
+                  switchDashTab('upload');
+                }}
               />
             )}
 
@@ -743,11 +814,11 @@ export default function DashboardPage({
                 currentUser={currentUser}
                 activePillarView={activePillarView}
                 onSelectPillar={setActivePillarView}
-                onUploadHere={(pillar) => {
-                  setUploadPrefill({ pillar, topic: '' });
+                onUploadHere={(pillar, topic = '') => {
+                  setUploadPrefill({ pillar, topic });
                   switchDashTab('upload');
                 }}
-                onViewWorkFile={(w) => setPreviewWork(w)}
+                onViewWorkFile={handleViewWorkFile}
                 onAttachPdf={handleAttachPdf}
                 onEditWork={(w) => setEditingWork(w)}
                 onDeleteWork={handleDeleteWork}
@@ -802,7 +873,7 @@ export default function DashboardPage({
                 users={users}
                 coreMembers={coreMembers}
                 announcement={announcement}
-                onViewWorkFile={(w) => setPreviewWork(w)}
+                onViewWorkFile={handleViewWorkFile}
                 onReviewWork={handleUpdateWorkStatus}
                 onAssignTask={handleAssignTask}
                 onPostAnnouncement={handlePostAnnouncement}
@@ -830,8 +901,10 @@ export default function DashboardPage({
       <TopicDeliverablesModal
         context={topicModalContext}
         works={works}
+        currentUser={currentUser}
         onClose={() => setTopicModalContext(null)}
-        onOpenFullPreview={(w) => setPreviewWork(w)}
+        onOpenFullPreview={handleViewWorkFile}
+        onDeleteWork={handleDeleteWork}
         onStartWork={(ctx) => {
           setTopicModalContext(null);
           setUploadPrefill({ pillar: ctx.pillarName, topic: ctx.title });

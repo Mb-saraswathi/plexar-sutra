@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import StatusBadge from './StatusBadge';
+import { worksAPI } from '../services/api';
 import { dataUrlToBlobUrl, downloadDataUrl } from '../utils/helpers';
 
 export default function TopicDeliverablesModal({
   context,
   works,
+  currentUser,
   onClose,
   onOpenFullPreview,
   onStartWork,
+  onDeleteWork,
   showToast
 }) {
   const [inlineWork, setInlineWork] = useState(null);
@@ -111,9 +114,20 @@ export default function TopicDeliverablesModal({
                       <button
                         type="button"
                         className="btn btn-navy btn-sm"
-                        onClick={() => {
-                          if (w.fileData) setInlineWork(w);
-                          else showToast('PDF preview not available for this older upload.');
+                        onClick={async () => {
+                          if (w.fileData || w.videoUrl) {
+                            setInlineWork(w);
+                          } else if (w.hasFile) {
+                            try {
+                              showToast('Loading file preview...');
+                              const res = await worksAPI.getById(w.id);
+                              if (res?.work) setInlineWork(res.work);
+                            } catch (err) {
+                              showToast(err.message);
+                            }
+                          } else {
+                            showToast('PDF preview not available for this older upload.');
+                          }
                         }}
                       >
                         <span>View PDF ({w.fileName})</span>
@@ -132,6 +146,18 @@ export default function TopicDeliverablesModal({
                       <a href={w.link} target="_blank" rel="noreferrer" className="btn btn-outline-dark btn-sm">
                         Open Link
                       </a>
+                    )}
+                    {onDeleteWork &&
+                      (w.ownerId === currentUser?.id ||
+                        currentUser?.role === 'Admin' ||
+                        currentUser?.role === 'Member') && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => onDeleteWork(w.id)}
+                      >
+                        Remove
+                      </button>
                     )}
                   </div>
                 </div>

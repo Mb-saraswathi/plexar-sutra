@@ -48,9 +48,17 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
   const [link, setLink] = useState('');
   const [fileObj, setFileObj] = useState(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
+  const [photoInputKey, setPhotoInputKey] = useState(0);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const formatFileSize = (bytes) => {
+    if (!bytes && bytes !== 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
 
   const topics = getTopicsForPillar(pillar);
   const ytFromExternal = parseYouTubeUrl(link);
@@ -108,6 +116,7 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
     setLink('');
     setFileObj(null);
     setUploadProgress(null);
+    setPhotoInputKey((k) => k + 1);
     setFileInputKey((k) => k + 1);
   };
 
@@ -279,7 +288,7 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
               <label className="form-label">Selected Person Photo Upload (JPG, PNG, WebP — max 2 MB)</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
                 <input
-                  key={`photo-${fileInputKey}`}
+                  key={`photo-${photoInputKey}`}
                   type="file"
                   className="form-control"
                   style={{ flex: 1, minWidth: '220px' }}
@@ -323,7 +332,7 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
                         style={{ borderRadius: '999px', padding: '4px 12px', fontSize: '11.5px' }}
                         onClick={() => {
                           setPhotoObj(null);
-                          setFileInputKey((k) => k + 1);
+                          setPhotoInputKey((k) => k + 1);
                         }}
                       >
                         Remove Photo
@@ -379,6 +388,38 @@ export default function UploadWorkTab({ currentUser, prefillContext, onUploadWor
                 accept="video/*,application/pdf,.pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
                 onChange={(e) => setFileObj(e.target.files?.[0] || null)}
               />
+              {fileObj && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    background: '#F8FAFC',
+                    border: '1px solid var(--border)',
+                    fontSize: '12.5px'
+                  }}
+                >
+                  <span style={{ color: 'var(--navy)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {fileObj.name}{' '}
+                    <span style={{ color: 'var(--muted)', fontWeight: 500 }}>({formatFileSize(fileObj.size)})</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    style={{ padding: '2px 8px', fontSize: '11px', flexShrink: 0 }}
+                    onClick={() => {
+                      setFileObj(null);
+                      setFileInputKey((k) => k + 1);
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
             </div>
             <div className="form-group">
               <label className="form-label">

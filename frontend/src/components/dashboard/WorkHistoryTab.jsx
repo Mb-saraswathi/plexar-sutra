@@ -142,7 +142,7 @@ export default function WorkHistoryTab({
                           }}
                         >
                           <span className="badge badge-navy">&#128206; {w.fileName}</span>
-                          {(w.fileData || w.videoUrl) && (
+                          {(w.fileData || w.videoUrl || w.hasFile) && (
                             <>
                               <button
                                 type="button"
@@ -255,7 +255,9 @@ export default function WorkHistoryTab({
                           Note
                         </button>
                       )}
-                      {w.ownerId === currentUser.id || currentUser.role === 'Admin' ? (
+                      {w.ownerId === currentUser.id ||
+                      currentUser.role === 'Admin' ||
+                      currentUser.role === 'Member' ? (
                         <>
                           <button
                             type="button"

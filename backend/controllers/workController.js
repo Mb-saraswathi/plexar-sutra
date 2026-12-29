@@ -4,6 +4,7 @@ const formatWorkFromDB = (w) => {
   let extLink = w.link || '';
   let fileData = '';
   let videoUrl = '';
+  let videoName = '';
   let selectedPerson = '';
   let personPhoto = '';
   let youtubeChannel = '';
@@ -16,6 +17,7 @@ const formatWorkFromDB = (w) => {
       extLink = parsed.url || '';
       fileData = parsed.fileData || '';
       videoUrl = parsed.videoUrl || '';
+      videoName = parsed.videoName || '';
       selectedPerson = parsed.selectedPerson || '';
       personPhoto = parsed.personPhoto || '';
       youtubeChannel = parsed.youtubeChannel || '';
@@ -34,7 +36,9 @@ const formatWorkFromDB = (w) => {
     notes: w.notes || '',
     fileName: w.file_name || '',
     fileData,
+    hasFile: Boolean(fileData || videoUrl),
     videoUrl,
+    videoName,
     link: extLink,
     selectedPerson,
     personPhoto,
@@ -50,19 +54,29 @@ const packLinkValue = (
   selectedPerson,
   personPhoto,
   youtubeChannel,
-  videoUrl
+  videoUrl,
+  videoName
 ) => {
   const cleanLink = (rawLink || '').trim();
   const cleanData = fileData || '';
   const cleanVideoUrl = (videoUrl || '').trim();
+  const cleanVideoName = (videoName || '').trim();
   const cleanPerson = (selectedPerson || '').trim();
   const cleanPhoto = personPhoto || '';
   const cleanYoutube = (youtubeChannel || '').trim();
-  if (cleanPerson || cleanPhoto || cleanYoutube || cleanVideoUrl || (cleanLink && cleanData)) {
+  if (
+    cleanPerson ||
+    cleanPhoto ||
+    cleanYoutube ||
+    cleanVideoUrl ||
+    cleanVideoName ||
+    (cleanLink && cleanData)
+  ) {
     return JSON.stringify({
       url: cleanLink,
       fileData: cleanData,
       ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : {}),
+      ...(cleanVideoName ? { videoName: cleanVideoName } : {}),
       ...(cleanPerson ? { selectedPerson: cleanPerson } : {}),
       ...(cleanPhoto ? { personPhoto: cleanPhoto } : {}),
       ...(cleanYoutube ? { youtubeChannel: cleanYoutube } : {})
@@ -73,6 +87,7 @@ const packLinkValue = (
 
 const getWorks = async (req, res, next) => {
   try {
+    const includeFiles = req.query.includeFiles === 'true';
     const { data, error } = await supabase
       .from('works')
       .select('*')
@@ -82,7 +97,38 @@ const getWorks = async (req, res, next) => {
       throw new Error(`Failed to fetch works: ${error.message}`);
     }
 
-    return res.json({ works: (data || []).map(formatWorkFromDB) });
+    const works = (data || []).map((row) => {
+      const formatted = formatWorkFromDB(row);
+      if (!includeFiles && formatted.fileData) {
+        return {
+          ...formatted,
+          fileData: '',
+          hasFile: true
+        };
+      }
+      return formatted;
+    });
+
+    return res.json({ works });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getWorkById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { data, error } = await supabase
+      .from('works')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error || !data) {
+      return res.status(404).json({ error: 'Work item not found.' });
+    }
+
+    return res.json({ work: formatWorkFromDB(data) });
   } catch (err) {
     return next(err);
   }
@@ -137,6 +183,7 @@ const createWork = async (req, res, next) => {
       fileName,
       fileData,
       videoUrl,
+      videoName,
       link,
       selectedPerson,
       personPhoto,
@@ -156,7 +203,8 @@ const createWork = async (req, res, next) => {
       selectedPerson,
       personPhoto,
       youtubeChannel,
-      videoUrl
+      videoUrl,
+      videoName
     );
 
     const workRow = {
@@ -204,9 +252,10 @@ const updateWork = async (req, res, next) => {
     }
 
     const isAdmin = req.user.role === 'Admin';
+    const isTeamMember = req.user.role === 'Member';
     const isOwner = existing.owner_id === req.user.id;
 
-    if (!isAdmin && !isOwner) {
+    if (!isAdmin && !isTeamMember && !isOwner) {
       return res.status(403).json({ error: 'Not authorized to update this deliverable.' });
     }
 
@@ -230,6 +279,7 @@ const updateWork = async (req, res, next) => {
       req.body.fileName !== undefined ||
       req.body.fileData !== undefined ||
       req.body.videoUrl !== undefined ||
+      req.body.videoName !== undefined ||
       req.body.link !== undefined ||
       req.body.selectedPerson !== undefined ||
       req.body.personPhoto !== undefined ||
@@ -239,6 +289,7 @@ const updateWork = async (req, res, next) => {
       const nextFileName = req.body.fileName !== undefined ? req.body.fileName : formatted.fileName;
       const nextFileData = req.body.fileData !== undefined ? req.body.fileData : formatted.fileData;
       const nextVideoUrl = req.body.videoUrl !== undefined ? req.body.videoUrl : formatted.videoUrl;
+      const nextVideoName = req.body.videoName !== undefined ? req.body.videoName : formatted.videoName;
       const nextLink = req.body.link !== undefined ? req.body.link : formatted.link;
       const nextSelectedPerson =
         req.body.selectedPerson !== undefined ? req.body.selectedPerson : formatted.selectedPerson;
@@ -253,7 +304,8 @@ const updateWork = async (req, res, next) => {
         nextSelectedPerson,
         nextPersonPhoto,
         nextYoutubeChannel,
-        nextVideoUrl
+        nextVideoUrl,
+        nextVideoName
       );
     }
 
@@ -291,7 +343,12 @@ const deleteWork = async (req, res, next) => {
       return res.status(404).json({ error: 'Work item not found.' });
     }
 
-    if (existing.owner_id !== req.user.id && req.user.role !== 'Admin') {
+    const canDelete =
+      req.user.role === 'Admin' ||
+      req.user.role === 'Member' ||
+      existing.owner_id === req.user.id;
+
+    if (!canDelete) {
       return res.status(403).json({ error: 'Not authorized to delete this upload.' });
     }
 
@@ -308,6 +365,7 @@ const deleteWork = async (req, res, next) => {
 
 module.exports = {
   getWorks,
+  getWorkById,
   createUploadUrl,
   createWork,
   updateWork,

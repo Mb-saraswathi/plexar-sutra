@@ -83,6 +83,19 @@ const updateTask = async (req, res, next) => {
       return res.status(403).json({ error: 'Not authorized to update this task.' });
     }
 
+    if (status === 'Done') {
+      const { error: deleteError } = await supabase
+        .from('tasks')
+        .delete()
+        .eq('id', id);
+
+      if (deleteError) {
+        throw new Error(`Failed to remove completed task: ${deleteError.message}`);
+      }
+
+      return res.json({ deleted: true, id, task: null });
+    }
+
     const { data, error } = await supabase
       .from('tasks')
       .update({ status })

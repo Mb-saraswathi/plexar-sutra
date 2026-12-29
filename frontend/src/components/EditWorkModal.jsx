@@ -28,9 +28,9 @@ const uploadFileToSignedUrl = (signedUrl, file, onProgress) =>
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error(`Video upload failed (HTTP ${xhr.status}).`));
+      else reject(new Error(`Upload failed (HTTP ${xhr.status}).`));
     };
-    xhr.onerror = () => reject(new Error('Network error while uploading video.'));
+    xhr.onerror = () => reject(new Error('Network error while uploading file.'));
     xhr.send(file);
   });
 
@@ -44,10 +44,19 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
   const [date, setDate] = useState('');
   const [notes, setNotes] = useState('');
   const [link, setLink] = useState('');
+
+  // Separate PDF / Document state
   const [fileName, setFileName] = useState('');
   const [fileData, setFileData] = useState('');
+  const [newPdfFile, setNewPdfFile] = useState(null);
+  const [pdfInputKey, setPdfInputKey] = useState(0);
+
+  // Separate Video state
+  const [videoName, setVideoName] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [newVideoFile, setNewVideoFile] = useState(null);
+  const [videoInputKey, setVideoInputKey] = useState(0);
+
   const [uploadProgress, setUploadProgress] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -64,10 +73,27 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
     setDate(work.date || new Date().toISOString().slice(0, 10));
     setNotes(work.notes || '');
     setLink(work.link || '');
-    setFileName(work.fileName || '');
-    setFileData(work.fileData || '');
-    setVideoUrl(work.videoUrl || '');
+
+    const isLegacyVideo =
+      !work.videoName &&
+      /\.(mp4|webm|mov|m4v|avi|mkv)(\?|$)/i.test(work.fileName || '');
+
+    if (isLegacyVideo) {
+      setFileName('');
+      setFileData('');
+      setVideoName(work.fileName || '');
+      setVideoUrl(work.videoUrl || '');
+    } else {
+      setFileName(work.fileName || '');
+      setFileData(work.fileData || '');
+      setVideoName(work.videoName || '');
+      setVideoUrl(work.videoUrl || '');
+    }
+
+    setNewPdfFile(null);
     setNewVideoFile(null);
+    setPdfInputKey((k) => k + 1);
+    setVideoInputKey((k) => k + 1);
     setUploadProgress(null);
   }, [work]);
 
@@ -93,11 +119,18 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
     setPersonPhoto(dataUrl);
   };
 
-  const handleRemoveVideo = () => {
-    setNewVideoFile(null);
+  const handleRemovePdf = () => {
+    setNewPdfFile(null);
     setFileName('');
     setFileData('');
+    setPdfInputKey((k) => k + 1);
+  };
+
+  const handleRemoveVideo = () => {
+    setNewVideoFile(null);
+    setVideoName('');
     setVideoUrl('');
+    setVideoInputKey((k) => k + 1);
   };
 
   const handleSubmit = async (e) => {
@@ -115,11 +148,19 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
     try {
       let nextFileName = fileName;
       let nextFileData = fileData;
+      let nextVideoName = videoName;
       let nextVideoUrl = videoUrl;
 
+      if (newPdfFile) {
+        if (newPdfFile.size > 4 * 1024 * 1024) {
+          throw new Error('PDF is larger than 4 MB. Please upload a smaller PDF or share an external link.');
+        }
+        nextFileName = newPdfFile.name;
+        nextFileData = await readFileAsDataUrl(newPdfFile);
+      }
+
       if (newVideoFile) {
-        nextFileName = newVideoFile.name;
-        nextFileData = '';
+        nextVideoName = newVideoFile.name;
         nextVideoUrl = '';
         try {
           setUploadProgress(0);
@@ -131,7 +172,7 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
           nextVideoUrl = publicUrl;
         } catch (storageErr) {
           if (newVideoFile.size <= 4 * 1024 * 1024) {
-            nextFileData = await readFileAsDataUrl(newVideoFile);
+            nextVideoUrl = await readFileAsDataUrl(newVideoFile);
           } else {
             throw storageErr;
           }
@@ -149,6 +190,7 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
         notes: notes.trim(),
         fileName: nextFileName,
         fileData: nextFileData,
+        videoName: nextVideoName,
         videoUrl: nextVideoUrl,
         link: link.trim()
       });
@@ -160,6 +202,9 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
       setSaving(false);
     }
   };
+
+  const currentPdfLabel = newPdfFile ? newPdfFile.name : fileName;
+  const currentVideoLabel = newVideoFile ? newVideoFile.name : videoName || (videoUrl ? 'Uploaded Video' : '');
 
   return (
     <div
@@ -173,7 +218,7 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
         <div className="modal-header" style={{ borderBottom: '1px solid var(--border)', paddingBottom: '14px' }}>
           <div>
             <h3 style={{ fontSize: '20px' }}>Edit Deliverable</h3>
-            <p>Modify details, replace or remove photo/video, and save changes.</p>
+            <p>Modify details, replace or remove PDF and video separately, and save changes.</p>
           </div>
           <button type="button" className="modal-close" onClick={onClose}>
             &times;
@@ -298,20 +343,82 @@ export default function EditWorkModal({ work, onClose, onSave, showToast }) {
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Replace or Remove Video / PDF Upload</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">PDF / Document Upload</label>
               <input
+                key={`pdf-${pdfInputKey}`}
                 type="file"
                 className="form-control"
-                style={{ flex: 1 }}
-                accept="video/*,application/pdf,.pdf,.doc,.docx,.ppt,.pptx,.txt,image/*"
+                accept="application/pdf,.pdf,.doc,.docx,.ppt,.pptx,.txt"
+                onChange={(e) => setNewPdfFile(e.target.files?.[0] || null)}
+              />
+              {currentPdfLabel && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '6px 10px',
+                    background: '#F8FAFC',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
+                    fontSize: '12px'
+                  }}
+                >
+                  <span style={{ color: 'var(--navy)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {currentPdfLabel}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    style={{ padding: '2px 8px', fontSize: '11px', flexShrink: 0 }}
+                    onClick={handleRemovePdf}
+                  >
+                    Remove PDF
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Video Upload (Unlimited Duration)</label>
+              <input
+                key={`video-${videoInputKey}`}
+                type="file"
+                className="form-control"
+                accept="video/*"
                 onChange={(e) => setNewVideoFile(e.target.files?.[0] || null)}
               />
-              {(fileName || newVideoFile) && (
-                <button type="button" className="btn btn-danger btn-sm" onClick={handleRemoveVideo}>
-                  Remove File ({newVideoFile ? newVideoFile.name : fileName})
-                </button>
+              {currentVideoLabel && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '6px 10px',
+                    background: '#F8FAFC',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
+                    fontSize: '12px'
+                  }}
+                >
+                  <span style={{ color: 'var(--navy)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {currentVideoLabel}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    style={{ padding: '2px 8px', fontSize: '11px', flexShrink: 0 }}
+                    onClick={handleRemoveVideo}
+                  >
+                    Remove Video
+                  </button>
+                </div>
               )}
             </div>
           </div>

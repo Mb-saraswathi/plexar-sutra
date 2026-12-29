@@ -42,6 +42,7 @@ export const profilesAPI = {
 
 export const worksAPI = {
   getAll: () => api.get('/works').then((r) => r.data),
+  getById: (id) => api.get(`/works/${id}`).then((r) => r.data),
   getUploadUrl: (payload) => api.post('/works/upload-url', payload).then((r) => r.data),
   create: (payload) => api.post('/works', payload).then((r) => r.data),
   update: (id, payload) => api.patch(`/works/${id}`, payload).then((r) => r.data),

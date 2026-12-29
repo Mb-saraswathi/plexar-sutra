@@ -3,13 +3,16 @@ import StatusBadge from '../StatusBadge';
 import { AWARENESS_TOPICS, EDUCATION_CATEGORIES, INFOTAINMENT_TOPICS } from '../../data/contentData';
 import { downloadDataUrl, parseYouTubeUrl } from '../../utils/helpers';
 
+function getTopicsForPillar(pillar) {
+  return pillar === 'Educational Categories'
+    ? EDUCATION_CATEGORIES.map((c) => c.title)
+    : pillar === 'Infotainment'
+      ? INFOTAINMENT_TOPICS
+      : AWARENESS_TOPICS;
+}
+
 function getTopicOrderMap(pillar) {
-  const list =
-    pillar === 'Educational Categories'
-      ? EDUCATION_CATEGORIES.map((c) => c.title)
-      : pillar === 'Infotainment'
-        ? INFOTAINMENT_TOPICS
-        : AWARENESS_TOPICS;
+  const list = getTopicsForPillar(pillar);
   const map = new Map();
   list.forEach((t, idx) => map.set(t.toLowerCase().trim(), idx));
   return map;
@@ -33,9 +36,22 @@ export default function PillarsTab({
   onDeleteWork
 }) {
   const [search, setSearch] = useState('');
+  const [showAllMissing, setShowAllMissing] = useState(false);
   const q = search.toLowerCase().trim();
 
+  const normalizeTopic = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const pillarTopicList = getTopicsForPillar(activePillarView);
   const orderMap = getTopicOrderMap(activePillarView);
+  const coveredSet = new Set(
+    works
+      .filter((w) => w.pillar === activePillarView)
+      .map((w) => normalizeTopic(w.topic))
+      .filter(Boolean)
+  );
+  const missingTopics = pillarTopicList
+    .map((title, idx) => ({ num: String(idx + 1).padStart(2, '0'), title }))
+    .filter((t) => !coveredSet.has(normalizeTopic(t.title)));
+
   const items = works
     .filter(
       (w) =>
@@ -133,6 +149,62 @@ export default function PillarsTab({
             </button>
           </div>
         </div>
+
+        {missingTopics.length > 0 && missingTopics.length < pillarTopicList.length && (
+          <div
+            style={{
+              background: '#FFFDF7',
+              border: '1px solid #EBD399',
+              borderLeft: '4px solid var(--gold)',
+              borderRadius: '10px',
+              padding: '12px 16px',
+              marginBottom: '16px'
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                flexWrap: 'wrap'
+              }}
+            >
+              <div style={{ fontSize: '13px', color: 'var(--navy)', fontWeight: 600 }}>
+                Missing {missingTopics.length === 1 ? 'Topic' : 'Topics'}:{' '}
+                <span style={{ color: '#B45309' }}>
+                  {missingTopics.length} of {pillarTopicList.length} not yet uploaded
+                </span>
+              </div>
+              {missingTopics.length > 5 && (
+                <button
+                  type="button"
+                  className="btn btn-outline-dark btn-sm"
+                  style={{ padding: '2px 10px', fontSize: '11.5px' }}
+                  onClick={() => setShowAllMissing((prev) => !prev)}
+                >
+                  {showAllMissing ? 'Hide List' : 'Show Missing Topics'}
+                </button>
+              )}
+            </div>
+            {(missingTopics.length <= 5 || showAllMissing) && (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+                {missingTopics.map((mt) => (
+                  <button
+                    key={mt.title}
+                    type="button"
+                    className="btn btn-outline-dark btn-sm"
+                    style={{ background: '#fff', fontSize: '12px' }}
+                    onClick={() => onUploadHere(activePillarView, mt.title)}
+                    title={`Click to upload ${mt.title}`}
+                  >
+                    + {mt.num}. {mt.title}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div>
           {!items.length ? (
@@ -251,14 +323,14 @@ export default function PillarsTab({
                       <button
                         type="button"
                         className="btn btn-navy btn-sm"
-                        onClick={() => (w.fileData || w.videoUrl ? onViewWorkFile(w) : onAttachPdf(w))}
-                        title={w.fileData || w.videoUrl ? 'Open Preview' : 'Attach & View PDF'}
+                        onClick={() => (w.fileData || w.videoUrl || w.hasFile ? onViewWorkFile(w) : onAttachPdf(w))}
+                        title={w.fileData || w.videoUrl || w.hasFile ? 'Open Preview' : 'Attach & View PDF'}
                       >
                         <span>
                           {w.fileData?.startsWith('data:video/') ||
                           /\.(mp4|webm|mov|m4v|avi|mkv)(\?|$)/i.test(w.fileName || w.videoUrl || '')
                             ? '\u{1F3AC} Watch Video'
-                            : w.fileData || w.videoUrl
+                            : w.fileData || w.videoUrl || w.hasFile
                               ? '\u{1F4C4} View PDF'
                               : '\u{1F4C4} Attach & View PDF'}
                         </span>
@@ -298,7 +370,9 @@ export default function PillarsTab({
                         </a>
                       </>
                     )}
-                    {(w.ownerId === currentUser?.id || currentUser?.role === 'Admin') && (
+                    {(w.ownerId === currentUser?.id ||
+                      currentUser?.role === 'Admin' ||
+                      currentUser?.role === 'Member') && (
                       <>
                         <button
                           type="button"

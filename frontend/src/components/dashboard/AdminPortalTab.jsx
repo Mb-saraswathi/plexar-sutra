@@ -259,52 +259,42 @@ export default function AdminPortalTab({
                     <td>
                       <StatusBadge status={w.status} />
                     </td>
-                    <td style={{ minWidth: '300px' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <input
-                          type="text"
-                          className="form-control"
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
-                          value={feedbackMap[w.id] ?? ''}
-                          onChange={(e) =>
-                            setFeedbackMap((prev) => ({ ...prev, [w.id]: e.target.value }))
-                          }
-                          placeholder="Optional feedback note..."
-                        />
-                        <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                          {(w.fileData || w.link) && (
-                            <button
-                              type="button"
-                              className="btn btn-navy btn-sm"
-                              onClick={() =>
-                                w.fileData ? onViewWorkFile(w) : window.open(w.link, '_blank')
-                              }
-                            >
-                              Open PDF &amp; Review
-                            </button>
-                          )}
+                    <td style={{ minWidth: '240px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {(w.hasFile || w.fileData || w.videoUrl || w.link) && (
                           <button
                             type="button"
-                            className="btn btn-success btn-sm"
-                            onClick={() => onReviewWork(w.id, 'Approved', feedbackMap[w.id] || '')}
+                            className="btn btn-navy btn-sm"
+                            onClick={() =>
+                              w.hasFile || w.fileData || w.videoUrl
+                                ? onViewWorkFile(w)
+                                : window.open(w.link, '_blank')
+                            }
                           >
-                            Approve
+                            Open PDF &amp; Review
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => onReviewWork(w.id, 'Revision', feedbackMap[w.id] || '')}
-                          >
-                            Needs Revision
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline-dark btn-sm"
-                            onClick={() => onReviewWork(w.id, 'Pending', feedbackMap[w.id] || '')}
-                          >
-                            Pending
-                          </button>
-                        </div>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-success btn-sm"
+                          onClick={() => onReviewWork(w.id, 'Approved', feedbackMap[w.id] || '')}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => onReviewWork(w.id, 'Revision', feedbackMap[w.id] || '')}
+                        >
+                          Needs Revision
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline-dark btn-sm"
+                          onClick={() => onReviewWork(w.id, 'Pending', feedbackMap[w.id] || '')}
+                        >
+                          Pending
+                        </button>
                       </div>
                     </td>
                   </tr>

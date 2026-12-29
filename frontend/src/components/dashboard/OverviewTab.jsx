@@ -108,7 +108,7 @@ export default function OverviewTab({
                               <span className="badge badge-navy" style={{ fontSize: '11px' }}>
                                 &#128206; {w.fileName}
                               </span>
-                              {(w.fileData || w.videoUrl) && (
+                              {(w.fileData || w.videoUrl || w.hasFile) && (
                                 <button
                                   type="button"
                                   className="btn btn-navy btn-sm"
@@ -140,41 +140,83 @@ export default function OverviewTab({
         </div>
 
         <div className="card">
-          <div className="card-header">
-            <h3 className="card-title">Progress by Pillar</h3>
-          </div>
-          <div>
-            {PILLAR_TARGETS.map(({ key: p, total: target }) => {
+          {(() => {
+            const normalizeTopic = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+            const pillarStats = PILLAR_TARGETS.map(({ key: p, total: target }) => {
               const pillarWorks = works.filter((w) => w.pillar === p);
               const uploadCount = pillarWorks.length;
-              const coveredTopics = new Set(
-                pillarWorks.map((w) => String(w.topic || '').trim()).filter(Boolean)
-              ).size;
-              const rawPct = target > 0 ? Math.min(100, (coveredTopics / target) * 100) : 0;
-              const pctLabel =
-                rawPct === 0 ? '0%' : Number.isInteger(rawPct) ? `${rawPct}%` : `${rawPct.toFixed(1)}%`;
-              const uploadLabel = uploadCount === 1 ? '1 upload' : `${uploadCount} uploads`;
-              return (
-                <div
-                  key={p}
-                  className="progress-row"
-                  onClick={() => onOpenPillarUploads(p)}
-                  style={{ cursor: 'pointer' }}
-                  title={`Click to view ${p} uploads (${coveredTopics} of ${target} topics covered)`}
-                >
-                  <div className="progress-meta">
-                    <span>{p}</span>
-                    <span>
-                      {uploadLabel} &bull; {coveredTopics}/{target} ({pctLabel}) &rarr;
-                    </span>
-                  </div>
-                  <div className="progress-track">
-                    <div className="progress-fill" style={{ width: `${rawPct}%` }} />
-                  </div>
-                </div>
+              const coveredTopics = Math.min(
+                target,
+                new Set(pillarWorks.map((w) => normalizeTopic(w.topic)).filter(Boolean)).size
               );
-            })}
-          </div>
+              const pct = target > 0 ? Math.round((coveredTopics / target) * 100) : 0;
+              return { p, target, uploadCount, coveredTopics, pct };
+            });
+            const totalTarget = PILLAR_TARGETS.reduce((acc, item) => acc + item.total, 0);
+            const totalCovered = pillarStats.reduce((acc, item) => acc + item.coveredTopics, 0);
+            const overallPct = totalTarget > 0 ? Math.round((totalCovered / totalTarget) * 100) : 0;
+
+            return (
+              <>
+                <div className="card-header" style={{ alignItems: 'center' }}>
+                  <div>
+                    <h3 className="card-title">Progress by Pillar</h3>
+                    <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>
+                      {totalCovered} of {totalTarget} total topics completed
+                    </div>
+                  </div>
+                  <span
+                    className="badge badge-gold"
+                    style={{ fontSize: '13px', padding: '5px 12px', fontWeight: 700 }}
+                  >
+                    {overallPct}% Overall
+                  </span>
+                </div>
+                <div>
+                  {pillarStats.map(({ p, target, uploadCount, coveredTopics, pct }) => {
+                    const uploadLabel = uploadCount === 1 ? '1 upload' : `${uploadCount} uploads`;
+                    return (
+                      <div
+                        key={p}
+                        className="progress-row"
+                        onClick={() => onOpenPillarUploads(p)}
+                        style={{ cursor: 'pointer', marginBottom: '16px' }}
+                        title={`Click to view ${p} uploads (${coveredTopics} of ${target} topics covered)`}
+                      >
+                        <div className="progress-meta" style={{ alignItems: 'baseline', marginBottom: '6px' }}>
+                          <div>
+                            <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{p}</div>
+                            <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
+                              {coveredTopics} / {target} topics &bull; {uploadLabel}
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              fontWeight: 700,
+                              fontSize: '14px',
+                              color: pct === 100 ? 'var(--success)' : 'var(--navy)',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {pct}%
+                          </span>
+                        </div>
+                        <div className="progress-track">
+                          <div
+                            className="progress-fill"
+                            style={{
+                              width: `${pct}%`,
+                              background: pct === 100 ? 'var(--success)' : undefined
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
           <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '18px 0' }} />
           <div className="card-header" style={{ marginBottom: '10px' }}>
             <h3 className="card-title" style={{ fontSize: '16px' }}>
