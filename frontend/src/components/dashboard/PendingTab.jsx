@@ -144,7 +144,7 @@ export default function PendingTab({
                   50% of the work complete
                 </div>
                 <div style={{ fontSize: '15px', color: '#8A6111', fontWeight: 600 }}>
-                  Waiting to reach out the creators
+                  Waiting to reach out the professionals
                 </div>
               </div>
               <span
