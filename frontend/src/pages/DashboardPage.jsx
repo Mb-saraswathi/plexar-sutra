@@ -87,38 +87,44 @@ export default function DashboardPage({
   const [editingWork, setEditingWork] = useState(null);
   const [topicModalContext, setTopicModalContext] = useState(null);
 
+  const persistWorksCache = (list) => {
+    try {
+      const light = (list || []).map(({ fileData, ...rest }) => ({
+        ...rest,
+        fileData: '',
+        hasFile: Boolean(rest.hasFile || fileData || rest.videoUrl)
+      }));
+      localStorage.setItem('plexar_works_cache_v1', JSON.stringify(light));
+    } catch (e) {
+      // ignore storage quota errors
+    }
+  };
+
   const syncData = useCallback(async () => {
     if (!currentUser) return;
-    try {
-      const [pRes, wRes, tRes, aRes] = await Promise.all([
-        profilesAPI.getAll(),
-        worksAPI.getAll(),
-        tasksAPI.getAll(),
-        announcementsAPI.getLatest()
-      ]);
+    const [pResult, wResult, tResult, aResult] = await Promise.allSettled([
+      profilesAPI.getAll(),
+      worksAPI.getAll(),
+      tasksAPI.getAll(),
+      announcementsAPI.getLatest()
+    ]);
 
-      if (pRes.profiles?.length) {
-        setUsers(pRes.profiles);
-        const refreshed = pRes.profiles.find((u) => u.id === currentUser.id);
-        if (refreshed) onUpdateCurrentUser(refreshed);
-      }
-      if (wRes.works) {
-        setWorks(wRes.works);
-        try {
-          const light = wRes.works.map(({ fileData, ...rest }) => ({
-            ...rest,
-            fileData: '',
-            hasFile: Boolean(rest.hasFile || fileData || rest.videoUrl)
-          }));
-          localStorage.setItem('plexar_works_cache_v1', JSON.stringify(light));
-        } catch (e) {
-          // ignore storage quota errors
-        }
-      }
-      if (tRes.tasks) setTasks(tRes.tasks);
-      if (aRes.announcement) setAnnouncement(aRes.announcement);
-    } catch (err) {
-      console.warn('Sync warning:', err.message);
+    if (pResult.status === 'fulfilled' && pResult.value?.profiles?.length) {
+      setUsers(pResult.value.profiles);
+      const refreshed = pResult.value.profiles.find((u) => u.id === currentUser.id);
+      if (refreshed) onUpdateCurrentUser(refreshed);
+    }
+    if (wResult.status === 'fulfilled' && wResult.value?.works) {
+      setWorks(wResult.value.works);
+      persistWorksCache(wResult.value.works);
+    } else if (wResult.status === 'rejected') {
+      console.warn('Works sync failed:', wResult.reason?.message);
+    }
+    if (tResult.status === 'fulfilled' && tResult.value?.tasks) {
+      setTasks(tResult.value.tasks);
+    }
+    if (aResult.status === 'fulfilled' && aResult.value?.announcement) {
+      setAnnouncement(aResult.value.announcement);
     }
   }, [currentUser?.id]);
 
