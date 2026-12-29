@@ -225,9 +225,6 @@ export default function ProfileTab({
               <div style={{ fontSize: '13.5px', color: 'rgba(255,255,255,0.78)', marginTop: '4px' }}>
                 {currentUser.email}
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--gold-light)', marginTop: '4px' }}>
-                Member since {currentUser.joined || '2026'}
-              </div>
             </div>
           </div>
 
