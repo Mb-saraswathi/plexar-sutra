@@ -119,6 +119,7 @@ export default function DashboardPage({
       persistWorksCache(wResult.value.works);
     } else if (wResult.status === 'rejected') {
       console.warn('Works sync failed:', wResult.reason?.message);
+      showToast(`Could not load uploads: ${wResult.reason?.message || 'Server error'}`);
     }
     if (tResult.status === 'fulfilled' && tResult.value?.tasks) {
       setTasks(tResult.value.tasks);
@@ -344,6 +345,26 @@ export default function DashboardPage({
     } catch (err) {
       showToast(err.message);
     }
+  };
+
+  const handleOpenEditWork = async (w) => {
+    if (!w) return;
+    if (w.fileData || w.videoUrl || w.selectedPerson || !w.hasFile) {
+      setEditingWork(w);
+      return;
+    }
+    try {
+      showToast('Loading deliverable details...');
+      const res = await worksAPI.getById(w.id);
+      if (res?.work) {
+        setWorks((prev) => prev.map((item) => (item.id === w.id ? res.work : item)));
+        setEditingWork(res.work);
+        return;
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+    setEditingWork(w);
   };
 
   const handleEditWork = async (id, payload) => {
@@ -794,7 +815,7 @@ export default function DashboardPage({
                 onViewWorkFile={handleViewWorkFile}
                 onUpdateStatusInline={(id, status) => handleUpdateWorkStatus(id, status)}
                 onReviewPrompt={handleReviewPrompt}
-                onEditWork={(w) => setEditingWork(w)}
+                onEditWork={handleOpenEditWork}
                 onDeleteWork={handleDeleteWork}
               />
             )}
@@ -805,7 +826,7 @@ export default function DashboardPage({
                 currentUser={currentUser}
                 onViewWorkFile={handleViewWorkFile}
                 onUpdateStatusInline={(id, status) => handleUpdateWorkStatus(id, status)}
-                onEditWork={(w) => setEditingWork(w)}
+                onEditWork={handleOpenEditWork}
                 onDeleteWork={handleDeleteWork}
                 onUploadMissing={(pillar, topic) => {
                   setUploadPrefill({ pillar, topic });
@@ -826,7 +847,7 @@ export default function DashboardPage({
                 }}
                 onViewWorkFile={handleViewWorkFile}
                 onAttachPdf={handleAttachPdf}
-                onEditWork={(w) => setEditingWork(w)}
+                onEditWork={handleOpenEditWork}
                 onDeleteWork={handleDeleteWork}
               />
             )}

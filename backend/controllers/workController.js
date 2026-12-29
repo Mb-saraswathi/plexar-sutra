@@ -88,26 +88,52 @@ const packLinkValue = (
 const getWorks = async (req, res, next) => {
   try {
     const includeFiles = req.query.includeFiles === 'true';
+
+    if (includeFiles) {
+      const { data, error } = await supabase
+        .from('works')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        throw new Error(`Failed to fetch works: ${error.message}`);
+      }
+
+      return res.json({ works: (data || []).map(formatWorkFromDB) });
+    }
+
+    // Exclude the heavy `link` column (can contain multi-MB base64 PDFs per row)
+    // so listing 80+ works returns in milliseconds on Render/Vercel without OOM or timeout.
     const { data, error } = await supabase
       .from('works')
-      .select('*')
+      .select('id, title, pillar, topic, owner_id, owner_name, date, notes, file_name, status, feedback, created_at')
       .order('created_at', { ascending: true });
 
     if (error) {
       throw new Error(`Failed to fetch works: ${error.message}`);
     }
 
-    const works = (data || []).map((row) => {
-      const formatted = formatWorkFromDB(row);
-      if (!includeFiles && formatted.fileData) {
-        return {
-          ...formatted,
-          fileData: '',
-          hasFile: true
-        };
-      }
-      return formatted;
-    });
+    const works = (data || []).map((w) => ({
+      id: w.id,
+      title: w.title,
+      pillar: w.pillar,
+      topic: w.topic,
+      ownerId: w.owner_id,
+      ownerName: w.owner_name,
+      date: w.date,
+      notes: w.notes || '',
+      fileName: w.file_name || '',
+      fileData: '',
+      hasFile: Boolean(w.file_name),
+      videoUrl: '',
+      videoName: '',
+      link: '',
+      selectedPerson: '',
+      personPhoto: '',
+      youtubeChannel: '',
+      status: w.status,
+      feedback: w.feedback || ''
+    }));
 
     return res.json({ works });
   } catch (err) {
