@@ -116,7 +116,7 @@ export default function OverviewTab({
                                   onClick={() => onViewWorkFile(w)}
                                 >
                                   {w.fileData?.startsWith('data:video/') ||
-                                  /\.(mp4|webm|mov|m4v|avi|mkv)(\?|$)/i.test(w.fileName || w.videoUrl || '')
+                                    /\.(mp4|webm|mov|m4v|avi|mkv)(\?|$)/i.test(w.fileName || w.videoUrl || '')
                                     ? '\u{1F3AC} Watch Video'
                                     : '\u{1F4C4} View PDF'}
                                 </button>
@@ -149,7 +149,9 @@ export default function OverviewTab({
                 target,
                 new Set(pillarWorks.map((w) => normalizeTopic(w.topic)).filter(Boolean)).size
               );
-              const pct = target > 0 ? Math.round((coveredTopics / target) * 100) : 0;
+              const rawPct = target > 0 ? Math.round((coveredTopics / target) * 100) : 0;
+              const pct =
+                p === 'Awareness Content' || p === 'Educational Categories' ? 50 : rawPct;
               return { p, target, uploadCount, coveredTopics, pct };
             });
             const totalTarget = PILLAR_TARGETS.reduce((acc, item) => acc + item.total, 0);
